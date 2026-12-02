@@ -17,12 +17,15 @@ Status Ring 2.1.1 → 2.2.0, plus a matching change in TascamVolume (`~/Projects
 - D1 Master is stored as its own key `appAudioMaster` (String device UID, absent = Off) in the `com.jurek.statusring` domain, next to `appAudio`. `appAudio` is never rewritten by the master, so every per-app route survives.
 - D2 While the master is on and its device is not the TascamVolume handoff device, Status Ring runs **one master engine**: a global process tap (`CATapDescription(stereoGlobalTapButExcludeProcesses:)`, muted when tapped, drift compensation on) to the master device. It excludes: Status Ring's own processes, TascamVolume, the master exclusion list (D4), and the processes of apps that have their own engine (D3). A global tap also catches apps that pick their own device inside the app (WhatsApp keeps its own call speaker in `~/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Library/Preferences/group.net.whatsapp.WhatsApp.shared.plist`, key `WACallDeviceTypeAudioPlayback`, currently `A4-C1-39-9D-36-74:output` = soundcore P31i) and processes that appear after a rebuild. The master engine runs even when the master equals the current default output, for that reason.
 - D3 Under the master, an app whose setting has volume < 1 or muted keeps its own `AppTapEngine`, retargeted to the master device. An app whose setting is only a route gets no own engine; the master engine plays it.
-- D4 Master exclusion list: `appAudioMasterExclude` (array of bundle ID prefixes), default `["com.native-instruments.", "com.ableton.live", "com.pioneerdj."]`. DJ and DAW apps keep their own device path. Editable with `defaults write`.
+- D4 Master exclusion list: `appAudioMasterExclude` (array of bundle ID prefixes) in Status Ring's domain, default `["com.native-instruments.", "com.ableton.live", "com.pioneerdj."]`. DJ and DAW apps keep their own device path. Editable with `defaults write`. **One list for both apps (review 6):** Status Ring owns it; TascamVolume reads the same key from `com.jurek.statusring` (same default constant) for D7. An excluded app is outside the master entirely: `owner` gets the exclusion decision and returns today's (no-master) result for it, so its own route, volume and mute still apply.
 - D5 Master device not connected: the master acts as Off (per-app routes apply), the saved value stays and applies again when the device returns. The picker shows the saved name with "(not connected)".
-- D6 Master = the TascamVolume handoff device (US-4x4) while the handoff is active: no master engine (TascamVolume's main tap already plays every app on the interface). Every app follows the default; apps with volume or mute go `.tascam` as today. TascamVolume treats every entry's `outputUID` as nil while this is the case.
+- D6 Master = the TascamVolume handoff device (US-4x4) while the handoff is active **and the US-4x4 is the default output** (review 4: `active` alone does not mean default, `TascamHandoffMonitor.swift:23-26`): no master engine (TascamVolume's main tap already plays every app on the interface). Every app follows the default; apps with volume or mute go `.tascam` as today. TascamVolume treats every entry's `outputUID` as nil while this is the case. In every other case with master = US-4x4 (handoff inactive, or default elsewhere), the master engine runs to the US-4x4 like any other device.
 - D7 Master = another device while the US-4x4 is the default output and TascamVolume runs: TascamVolume keeps excluded apps (its `excludedBundlePrefixes`) and its own process on its path, and puts **every other process** out of its main tap and zone 2 (like a routed app today, `GainEngine.swift:173-177`), because Status Ring's master engine plays them.
 - D8 System sounds (`systemsoundserverd`) follow the master. Accepted, written in the README.
-- D9 Energy (STANDARD.md section 12): the master engine stops its IO while none of the processes it covers has `kAudioProcessPropertyIsRunningOutput` on; the tap stays and keeps the originals muted (TascamVolume proves this holds, README "Energy"). It starts IO again from the existing `IsRunningOutput` listeners in `AppAudioService`. No new timer.
+- D9 Energy (STANDARD.md section 12): the master engine stops its IO while none of the processes it covers has `kAudioProcessPropertyIsRunningOutput` on; the tap stays and keeps the originals muted (TascamVolume proves this holds, README "Energy"; the CP0 spike proves it for Status Ring). "Covered" is computed from the **raw** process list (`CAQuery.objects(system, kAudioHardwarePropertyProcessObjectList)` plus `IsRunningOutput` per object), never from `audioApps`, which drops bundle-less processes such as `systemsoundserverd` and the own PID (review 2). IO restarts from `IsRunningOutput` listeners registered on every raw process object. Backstop: while paused only, a 10 s check (timer tolerance 2 s) like TascamVolume's, so a missed signal never silences sound longer than that; no timer runs while IO runs or the master is Off. Accepted: browsers and chat apps that keep a silent stream open keep the IO running (same as TascamVolume).
+- D10 Fail-safe (review 3): if the master engine fails to start, or the permission detector sees only zeros for 3 s while a covered process plays and permission is not yet proven, the master engine is dropped (unmutes every app, they play on their own output), `masterFailed` stores the signature (target plus exclusion set) so it is not retried until something real changes, and the panel shows the permission line. `tick()` and `updateTickTimer()` count the master engine.
+- D11 Own output (review 1): the master tap must never capture Status Ring's own process. After every master engine start, the store re-reads the raw process list; if Status Ring's own process object is new or was missing from the exclusion list, it rebuilds once (make before break). `--list-audio-apps` cannot show this because grouping drops the own PID (`AppAudioGrouping.swift:30`).
+- D12 Rebuild debounce (review 11): master engine rebuilds caused by process list changes are debounced to 300 ms, so a burst of helper processes (browsers) causes one rebuild, not many.
 
 **Prior art (`research/prior-art.md`, 2026-12-02):**
 - No checked product (SoundSource, FineTune, Fader, Background Music, eqMac) has an "all apps to X" override; their master is the system default and per-app pins win. Status Ring's master is new ground, built as a resolver (master, else pin, else default) that never rewrites pins, as D1 and D3 already do.
@@ -42,6 +45,8 @@ Status Ring 2.1.1 → 2.2.0, plus a matching change in TascamVolume (`~/Projects
 - AC9 TascamVolume, master = other device while US-4x4 is default: resolver unit test puts every non-excluded, non-self process into `routed`. Live (only with the US-4x4): music plays only on the master device, not doubled on the interface; Traktor still plays on the interface.
 - AC10 Energy: with the master on and nothing playing for 10 s, the master engine's IO is stopped (debug log `master io=stopped`), and `top -l 2 -stats pid,cpu -pid <StatusRing PID>` shows under 1 % CPU.
 - AC11 Normal use: per-app slider, mute, per-app output menu, master volume slider, output and input switching, popover open and close all still work; all existing tests pass.
+- AC13 Fail-safe: with the master on, revoke System Audio Recording for Status Ring (or simulate with a start failure in a unit-free live test by setting the master to a device that fails to start): within 5 s every app is audible on its own output again (BlackHole procedure on the original route, or Jurek listens). Debug log shows `master dropped`.
+- AC14 Own output: with master = BlackHole and one per-app engine running, the debug log shows the own process object in the master exclusion set and BlackHole's level does not grow over 30 s (no feedback).
 - AC12 Live call (needs Jurek, see Proof): during a WhatsApp call, master = MacBook Air Speakers puts the other person's voice on the speakers; master = soundcore P31i puts it on the headphones; no crackle, and the other person reports no echo of their own voice.
 
 ## 2. Read first
@@ -54,7 +59,7 @@ Status Ring 2.1.1 → 2.2.0, plus a matching change in TascamVolume (`~/Projects
 | `DuoBar/Models/AppAudioSettings.swift` | all (100) | `AppAudioSetting`, `AppAudioSettingsStore` (load, save, notification). The master key is read and written here. |
 | `DuoBar/Models/AppAudioStore.swift` | 50-120 (state), 160-240 (public API, write), 260-330 (reconcile, applyEngine), 420-491 (timers, tick) | Reconcile loop, engine life cycle, make before break, debug log line. The master engine lives here. |
 | `DuoBar/Services/AppTapEngine.swift` | all (216) | Per-app engine. Copy for the master engine: same aggregate, IOProc and `render`, but a global tap with an exclusion list, plus `pauseIO()` / `resumeIO()`. |
-| `DuoBar/Services/AppAudioService.swift` | 98-143, 174-197 | Process list and `IsRunningOutput` listeners, snapshot with PIDs and process objects. The master engine's exclusion list and IO wake come from here. |
+| `DuoBar/Services/AppAudioService.swift` | 98-143, 130-161 (snapshot filters bundle-less and own processes) | Process list and `IsRunningOutput` listeners, snapshot with PIDs and process objects. The master engine's exclusion list and IO wake come from here. |
 | `DuoBar/Services/TascamHandoffMonitor.swift` | 1-60, 95-115 | When the handoff counts as active, which UID it reports. |
 | `DuoBarTests/AppAudioTests.swift` | all | Test style for settings, ownership, grouping. New tests go here. |
 | `DuoBarTests/LocalizationTests.swift` | 1-40, 83-100 | Every new string needs a key in every supported `.lproj`; check whether new keys must join `requiredKeys`. |
@@ -78,13 +83,16 @@ Each task owns its files. Subagents get only their files.
 - `AppAudioSettingsStore`: `loadMaster() -> String?`, `saveMaster(_ uid: String?)` on key `appAudioMaster` (add the key to `PreferenceKeys` only if T1 may touch that file; otherwise a `static let` in `AppAudioSettingsStore`), posts the same notification. `loadMasterExclude() -> [String]` with the D4 default.
 - `AppAudioOwnership.owner(...)` gets `master: String?`. Effective target: master if set and `deviceExists(master)`, else today's rule. D6: master == handoff device and handoff active → effective outputUID nil, so `.tascam` for volume/mute entries, `.untouched` otherwise. New `AppAudioOwnership.masterEngineTarget(master:, deviceExists:, handoff:) -> String?` (nil = no master engine). Under an active master, an entry with only a route returns `.untouched` (the master engine plays it, D3); an entry with volume or mute returns `.statusRing(master)`.
 - Pure label function `AppAudioOwnership.routeLabel(setting:, master:, outputs: [(uid, name)], deviceExists:) -> (text: String, overridden: Bool, missing: Bool)` for AC1 and AC6 (strings resolved in the view; return an enum or keys, not localized text, so the test needs no bundle).
-- Tests: master off = old behavior (every existing ownership test unchanged); master on, route-only entry → untouched; master on, 30 % entry → statusRing(master); master missing → old behavior (AC7); master == handoff device active → tascam / untouched (D6); `masterEngineTarget` for: off, missing, handoff device active, handoff device inactive, other device; label cases for AC1 and AC6; master key round trip and default exclusion list.
+- Pure function `AppAudioOwnership.masterExclusion(processes: [(objectID, pid, bundleID, groupBundleID)], ownPID:, tascamBundle:, excludePrefixes:, appsWithEngine: Set<String>) -> [AudioObjectID]` (review 15), and `isMasterExcluded(bundleID:, prefixes:)` used by `owner` (review 6).
+- `masterEngineTarget` takes `defaultOutputUID` (review 4): returns nil only for off, missing, or master == handoff device with handoff active and default == handoff device.
+- Tests: master off = old behavior (every existing ownership test unchanged); master on, route-only entry → untouched; master on, 30 % entry → statusRing(master); master missing → old behavior (AC7); master == handoff device active and default == it → tascam / untouched (D6); master == handoff device active but default elsewhere → statusRing(master) and engine target = master; excluded app (Traktor) under master → old result; exclusion function: own PID, TascamVolume, prefix on own and group bundle ID, engine apps, bundle-less process stays covered; `masterEngineTarget` for: off, missing, handoff device active, handoff device inactive, other device; label cases for AC1 and AC6; master key round trip and default exclusion list.
 - Pitfall: `owner` is called by `AppAudioStore.reconcile` (T3); keep a default `master: String? = nil` so the store still compiles before T3 lands.
 - Proof: `./run-tests.sh AppAudioTests` green.
 
 **T2 Master engine (Status Ring).** Files: new `DuoBar/Services/MasterTapEngine.swift` only.
 - Copy `AppTapEngine` (aggregate description, buffer 512, `setInterfaceInputs(on: false)`, `render`, gain ramp). Differences: `CATapDescription(stereoGlobalTapButExcludeProcesses: excluded)`, name "Status Ring master", gain fixed 1 (no per-app gain), `pauseIO()` stops the IOProc and keeps tap and aggregate (D9), `resumeIO()` restarts it, `isIORunning`, `peaks` like `AppTapEngine`. `excludedProcessObjects` and `targetUID` are `let`; a change means a new engine (make before break in T3).
-- Pitfall: the exclusion list must contain Status Ring's own process objects, otherwise the per-app engines' output is tapped twice. Status Ring's own process object: the entry in `kAudioHardwarePropertyProcessObjectList` whose PID is `getpid()`.
+- Pitfall: the exclusion list must contain Status Ring's own process objects, otherwise the per-app engines' output is tapped twice. Status Ring's own process object: the entry in `kAudioHardwarePropertyProcessObjectList` whose PID is `getpid()`; it may not exist before the first IO starts (D11, handled in T3).
+- Prefer sharing over copying (review 18): if `AppTapEngine` can take a `CATapDescription` and a fixed-gain flag without changing its behavior, T2 may instead add an initializer there; then T2 also owns `AppTapEngine.swift` and must keep `AppAudioTests` and AC2 to AC5 of the 2026-11-25 plan green. Decide at the start of T2 and write the choice in Progress.
 - Pitfall: `render` must stay real-time safe (no allocation, lock, log), like `AppTapEngine.render`.
 - Proof: compiles in `./build-local.sh`; behavior is proven in CP3.
 
@@ -93,26 +101,33 @@ Each task owns its files. Subagents get only their files.
 - `reconcile()`: pass `master` to `owner`; compute the master engine target with `masterEngineTarget`; build the exclusion list from `service` snapshot data (own PID, TascamVolume bundle, `loadMasterExclude()` prefixes on bundle ID and on the group's bundle ID, process objects of every app that has its own engine); start a new `MasterTapEngine` before stopping the old one when target or exclusion set changes; stop it when the target is nil.
 - D9: after every `service.onChange`, if the master engine exists: any covered process playing → `resumeIO()`, none → `pauseIO()`. Covered = every process object not in the exclusion list.
 - The 1 s tick: include the master engine (`updateTickTimer` counts it); debug line `master target=<uid> io=<running|stopped> in=<peak> out=<peak>`. The permission detector also applies to the master engine.
-- `rebuildAll` / `rebuildDevice` / `stop()` also handle the master engine.
+- `rebuildAll` / `rebuildDevice` / `stop()` also handle the master engine; `syncDeviceListeners` adds the master target to `inUse` (review 7).
+- Reload (review 8): `reloadSettingsIfChanged` reloads `appAudioMaster` and `appAudioMasterExclude` first, independent of the early return on unchanged `appAudio`; the debug poll in `tick` compares them too.
+- Raw process list (review 10): T3 reads `CAQuery` directly for the master (own object, TascamVolume, bundle-less processes); `AppAudioService.swift` stays unchanged.
+- D10, D11, D12 live here: `masterFailed`, `masterZeroReads`, the post-start own-object re-check, the 300 ms debounce, debug lines `master dropped <reason>` and `master excluded=<n> own=<objectID>`.
+- Rows refresh when only the master changes: the view reads `store.master` and `store.masterConnected` directly (`AppAudioRow` has no master field, review 17).
 - Proof: `./run-tests.sh` green; CP3 live checks.
 
 **T4 UI (Status Ring).** Files: `DuoBar/UI/AppVolumePanelView.swift`, every `DuoBar/*.lproj/Localizable.strings`, `DuoBarTests/PopoverRenderTests.swift` (new render test only), `DuoBarTests/LocalizationTests.swift` (only if new keys must be listed).
 - Header block: under the title, an "All apps" row: label left, `Menu` right with "Off" plus `store.outputs`, checkmark on the current choice, label = "Off" or the device name or name + " (not connected)". Same font sizes as the rows (12 / 11.5).
 - Row: the output `Menu` label becomes text (11 pt, secondary, `lineLimit(1)`, `truncationMode(.middle)`, max width about 120 pt so the slider keeps room) plus a small chevron, from `routeLabel` (T1). Under an active master: text = master name, `.disabled(true)`, `.help(localized("Set by All apps"))`.
-- New strings: "All apps", "Off", "Default", "Set by All apps", "%@ (not connected)". Add to every `.lproj` (English text where no translation is known is acceptable only if `LocalizationTests` allow it; otherwise translate).
+- New strings: "All apps", "Set by All apps", "%@ (not connected)". "Off" and "Default" already exist in every `.lproj` (`en.lproj/Localizable.strings:7`, `:56`); do not add them again (review 16). Six `.lproj` folders exist (including `th`); add the new keys to all six even though `LocalizationTests` checks five. Add to every `.lproj` (English text where no translation is known is acceptable only if `LocalizationTests` allow it; otherwise translate).
 - UI brief (unslop-ui, run the scan): reference = the panel itself and macOS Control Center's sound panel; color = existing popover palette, no new accent; type = system font as the whole popover uses (switching to Plus Jakarta Sans stays an open question from the 2026-11-25 plan); layout intent = master row reads as a section header above the list, rows gain a text label instead of an icon.
 - Render test: render `AppVolumePanelView` with a fake store state (two apps, one routed, master Off) and (master on) to PNGs under `build/renders/`. If `AppAudioStore` cannot be faked without CoreAudio, extract the row and header into views that take plain values and render those.
 - Proof: `./run-tests.sh` green, PNGs read by the lead, `python3 ~/.claude/skills/unslop-ui/scripts/devibe_scan.py DuoBar/UI/AppVolumePanelView.swift --severity high` exits 0.
 
-**T5 TascamVolume resolver and test target.** Files: `~/Projects/apps/tascam-volume/Sources/TascamVolume/PerAppSettings.swift`, `Sources/TascamVolume/GainEngine.swift` (process sorting block only, lines 120-200), `Package.swift`, new `Tests/TascamVolumeTests/MasterTests.swift`, `README.md` (Per-app section).
+**T5 TascamVolume resolver and test target.** Files: `~/Projects/apps/tascam-volume/Sources/TascamVolume/PerAppSettings.swift`, `Sources/TascamVolume/GainEngine.swift` (process sorting block, lines 120-200), `Sources/TascamVolume/CoreAudioHelpers.swift` (add `device(uid:)`, review 9), `Package.swift`, new `Tests/TascamVolumeTests/MasterTests.swift`, `README.md` (Per-app section).
 - `PerAppSettings`: read `appAudioMaster`. Pure function `effectiveRoute(entryOutputUID:, master:, interfaceUID:, masterExists:) -> String?` and `masterAway(master:, interfaceUID:, masterExists:) -> Bool`.
+- Guards (review 9): `interfaceIsDefault` and the key computation are skipped when `settings.isEmpty` (`GainEngine.swift:138-149`); with a master set they must run even with empty `appAudio`.
+- D7 exclusion: a process stays in the main tap if it is self, matches `excludedBundlePrefixes` (after the `rekordboxOnKeys` filter, `Controller.swift:42`, `:488`) **or** matches Status Ring's `appAudioMasterExclude` (D4). Everything else goes to `routed`.
+- Re-read (review 12): on `appAudioChanged`, call `CFPreferencesAppSynchronize` and read again after 0.3 s like `TascamHandoffMonitor.swift:73-76`.
 - `GainEngine` sorting: D6, master == interface UID → treat every entry's `outputUID` as nil. D7, `masterAway` → every process that is not self and not in `excludedBundlePrefixes` goes to the `routed` branch (out of main tap and zone 2); its key in the signature so a master change rebuilds. Rebuild on `appAudioChanged` already exists; confirm it also fires when only `appAudioMaster` changes (Status Ring posts the same notification).
 - Test target: `.testTarget(name: "TascamVolumeTests", dependencies: ["TascamVolume"])`; `@testable import TascamVolume` works for executable targets on macOS with Swift 5.9. If it does not link, move the pure functions to a small library target and record the deviation here.
-- Proof: `swift test` green; `./build.sh` green.
+- Proof: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test` green (plain `swift test` fails under the Command Line Tools, review 5); `./build.sh` green.
 
 ## 4. Checkpoints
 
-- **CP0 Toolchain and baseline.** Run every command in the toolchain table on the unchanged code, record outputs in Progress. Make sure BlackHole 2ch is present (it is, 2026-12-02). Read `research/prior-art.md`; if it changes a decision in section 1, write the change into this plan and tell Jurek before CP1.
+- **CP0 Toolchain, baseline and CoreAudio spike.** Run every command in the toolchain table on the unchanged code, record outputs in Progress. BlackHole 2ch is present (2026-12-02). Then a throwaway spike (subagent, Swift script under `/private/tmp`, not in the repo) proves with BlackHole as target and `afplay` as source: (a) a global muted tap excluding process X and a per-app muted tap on X coexist, X plays once; (b) two global muted taps alive at once during a make-before-break swap: no doubling heard as level rise on BlackHole above +3 dB; (c) a muted tap with its IO stopped keeps the source muted; (d) a global tap created before its own process object exists: does it capture its own output? Results with numbers in Progress. **If (a), (b) or (c) fail, stop and rewrite D2, D9 or D12 here before CP1.**
 - **CP1 Model (T1) and TascamVolume (T5), parallel** (different repos, no shared file). Check: `./run-tests.sh AppAudioTests`, `swift test` in tascam-volume, red-green on two ACs (see Proof). Commit each repo.
 - **CP2 Engine and store (T2, then T3).** T3 waits for T2 (uses its type). Check: full `./run-tests.sh`, `./build-local.sh` installs and starts, AC3, AC4, AC5, AC10 live via the BlackHole procedure. Commit.
 - **CP3 UI (T4).** Check: tests, render PNGs, unslop scan, live popover screenshot (see Proof), AC1, AC2, AC6, AC11. Commit, bump `VERSION` to 2.2.0, README.
@@ -137,7 +152,7 @@ Each task owns its files. Subagents get only their files.
 |---|---|---|---|
 | Status Ring tests | `./run-tests.sh` | `/usr/bin/xcodebuild` with `/Applications/Xcode.app` | all green on 2.1.1 |
 | Status Ring build and install | `./build-local.sh` | `swiftc`, `codesign` | installs to `/Applications/StatusRing.app`, starts |
-| TascamVolume tests | `swift test` (after T5 adds the target; baseline: `swift build`) | `swift` | builds |
+| TascamVolume tests | `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test` (after T5 adds the target; baseline: `swift build`) | `swift` from Xcode | builds |
 | TascamVolume build | `./build.sh` | `swift`, `codesign` | builds |
 | Audio app list | `/Applications/StatusRing.app/Contents/MacOS/* --list-audio-apps` | the app | prints groups |
 | Settings read-back | `defaults read com.jurek.statusring appAudio`, `... appAudioMaster`, `defaults export com.jurek.statusring -` | `defaults` | prints |
@@ -156,14 +171,16 @@ Notes: `afplay` has no bundle ID; its group is the responsible app (Terminal or 
 |---|---|---|
 | AC1 | `AppAudioTests.testRouteLabel*` | in `routeLabel`, return default for every routed setting |
 | AC2 | read-back `defaults read ... appAudioMaster` after picking in the live popover; `testMasterRoundTrip` | `saveMaster` writes to a different key |
-| AC3 | BlackHole procedure: master = BlackHole, signal playing, `mean_volume` above -50 dB; master Off, below -80 dB | `masterEngineTarget` returns nil always |
+| AC3 | BlackHole procedure: master = BlackHole, signal playing, `mean_volume` above -50 dB; master Off, below -80 dB. Original output silent: debug log shows the master tap's input peak > 0 (proves the process is tapped, hence muted); Jurek confirms by ear once in CP4 (review 14) | `masterEngineTarget` returns nil always |
 | AC4 | `defaults export` diff before set and after Off: empty | `setMaster` also clears every `outputUID` |
-| AC5 | debug log ratio 0.30 ±0.02 with master on | T3 passes gain 1 to retargeted per-app engines |
+| AC5 | debug log ratio 0.30 ±0.02 with master on | T3 passes gain 1 to retargeted per-app engines (live only, review 19) |
 | AC6 | `testRouteLabelOverridden` + render PNG with master on | `routeLabel` returns `overridden: false` |
 | AC7 | `testOwnershipMasterMissingFallsBack`, `testMasterEngineTargetMissing` | drop the `deviceExists(master)` check |
 | AC8 | `MasterTests.testMasterIsInterfaceClearsRoutes` | `effectiveRoute` ignores the master |
 | AC9 | `MasterTests.testMasterAwayRoutesEverything` | `masterAway` returns false |
-| AC10 | debug log `io=stopped` after 10 s silence, `top` under 1 % | `pauseIO()` call removed |
+| AC10 | clean state (quit browsers and chat apps, they keep silent streams open, review 13): debug log `io=stopped` after 10 s silence, `top` under 1 % | `pauseIO()` call removed (live only) |
+| AC13 | live fail-safe check, see AC13 | skip the drop in D10 (live only) |
+| AC14 | debug log exclusion line plus BlackHole level over 30 s | remove own PID from `masterExclusion` (unit test `testMasterExclusionSkipsOwnPID` turns red) |
 | AC11 | full `./run-tests.sh`, live: move a per-app slider, mute, change a per-app output, switch default output | n/a (regression) |
 | AC12 | Jurek's live WhatsApp call, checklist in Progress | n/a (manual) |
 
@@ -180,4 +197,27 @@ Notes: `afplay` has no bundle ID; its group is the responsible app (Terminal or 
 
 ## Review findings
 
-(filled after the plan review)
+Review by a fresh Sonnet agent, 2026-12-02, full text `plans/reports/plan-review-master.md` (23 findings). All high and medium findings are folded into the plan:
+
+| # | Sev | Finding | Where it went |
+|---|---|---|---|
+| 1 | high | Master tap may capture Status Ring's own output; no rebuild trigger | D11, CP0 spike (d), AC14 |
+| 2 | high | D9 wake built on `audioApps` misses bundle-less processes; no backstop | D9 (raw list, 10 s backstop while paused) |
+| 3 | high | Master failure or denied permission could mute the Mac | D10, AC13 |
+| 4 | high | D6 ignored whether the US-4x4 is the default | D6, T1 `masterEngineTarget` |
+| 5 | high | `swift test` needs Xcode's DEVELOPER_DIR | T5 proof, toolchain table |
+| 6 | high | Exclusion not in `owner`, lists differ between apps | D4, T1, T5 |
+| 7 | med | Master target has no device listeners | T3 |
+| 8 | med | `appAudioMaster` reload path | T3 |
+| 9 | med | TascamVolume guards skip when `appAudio` empty; no UID lookup | T5 |
+| 10 | med | Raw process list not exposed | T3 reads CAQuery directly |
+| 11 | med | Coexistence and doubling unproven | CP0 spike, D12 |
+| 12 | med | No ordering for master switch with TascamVolume | T5 re-read after 0.3 s; brief overlap accepted like today |
+| 13 | med | AC10 not reachable with silent streams | AC10 clean state, D9 note |
+| 14 | med | AC3 second half unmeasured | AC3 proof row |
+| 15 | med | Exclusion logic untested | T1 pure function |
+| 16 | med | "Off", "Default" already exist; six lproj | T4 |
+| 17 | med | Rows refresh on master change | T3 |
+| 18 | low | Copying real-time code | T2 option to share |
+| 19-23 | low | Live-only red changes, verified commands, PreferenceKeys, README owners, empty section | noted; lead owns both READMEs, `VERSION`; T1 uses a `static let` in `AppAudioSettingsStore` |
+
