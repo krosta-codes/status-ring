@@ -193,7 +193,9 @@ Notes: `afplay` has no bundle ID; its group is the responsible app (Terminal or 
 
 ## 7. Progress
 
-(empty; the running session records CP results and evidence here)
+**CP0 (2026-12-02) done.** Baseline PASS (`plans/reports/M-CP0-baseline.md`): 343 tests green (6 skipped), `build-local.sh` installs 2.1.1 and starts, `--list-audio-apps` prints 15 groups, `appAudio` empty, `appAudioMaster` absent, TascamVolume `swift build` and `./build.sh` green (build.sh does not install), debug heartbeat lines appear, BlackHole idle -91.0 dB, StatusRing CPU 0.0 %, unslop scan exit 0. US-4x4 not connected today.
+Spike (`plans/reports/M-CP0-spike.md`, code `/private/tmp/sr-spike/spike.swift`): (a) PASS, global tap excluding X plus per-app tap on X: 0.00 dB difference. (b) FAIL as defined, +5.68 dB during two-tap overlap, original muted throughout, no gap: fixed by the crossfade in D12. (c) FAIL, stopped IO releases the mute (original back at -47.05 dB, three variants): D9 rewritten, pending Jurek. (d) own output captured without exclusion; own object exists from the first HAL call: D11 updated.
+Side finding, outside this plan: TascamVolume's idle sleep (`GainEngine.pause()`, only `AudioDeviceStop`) rests on the same disproven claim, so apps may play unscaled while TascamVolume sleeps. Reported to Jurek; not fixed here unless he adds it.
 
 ## Review findings
 
