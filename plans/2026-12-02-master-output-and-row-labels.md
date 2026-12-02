@@ -24,6 +24,12 @@ Status Ring 2.1.1 → 2.2.0, plus a matching change in TascamVolume (`~/Projects
 - D8 System sounds (`systemsoundserverd`) follow the master. Accepted, written in the README.
 - D9 Energy (STANDARD.md section 12): the master engine stops its IO while none of the processes it covers has `kAudioProcessPropertyIsRunningOutput` on; the tap stays and keeps the originals muted (TascamVolume proves this holds, README "Energy"). It starts IO again from the existing `IsRunningOutput` listeners in `AppAudioService`. No new timer.
 
+**Prior art (`research/prior-art.md`, 2026-12-02):**
+- No checked product (SoundSource, FineTune, Fader, Background Music, eqMac) has an "all apps to X" override; their master is the system default and per-app pins win. Status Ring's master is new ground, built as a resolver (master, else pin, else default) that never rewrites pins, as D1 and D3 already do.
+- Device gone: play on default, keep the pin, show it as unavailable, re-apply on return. Matches AC5 of the 2026-11-25 plan and D5 here.
+- Row display: Fader (MIT) shows a device name per route in each app row; `Fader/UI/AppRowView.swift` and `Audio/MixerEngine+Taps.swift` may be reused under MIT with the NOTICE kept. FineTune is GPL: ideas only.
+- SoundSource (6.2+) exempts FaceTime and Phone call audio from per-app processing. **Not adopted:** Jurek explicitly wants WhatsApp calls to follow the master. Risk to watch in AC12: voice processing cancels echo against the signal it sent to its own device; played on another device with a different delay, the far end may hear echo when the master is a speaker. If AC12 shows echo, add a per-app "keep out of master" toggle (decision for Jurek, write it here first).
+
 **Acceptance criteria:**
 - AC1 Row label: every App Volume row shows its route as text: the device name when `outputUID` is set and the device exists, "Default" otherwise, and the device name plus " (not connected)" when the device is missing. Proof: unit test on the label function plus a rendered panel PNG.
 - AC2 Master picker: the first row of App Volume is "All apps" with a menu (Off, then every selectable output, checkmark on the current choice). Choosing a device writes `appAudioMaster`; Off removes the key. `defaults read com.jurek.statusring appAudioMaster` shows the UID, or "does not exist" after Off.
