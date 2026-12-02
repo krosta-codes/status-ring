@@ -42,7 +42,7 @@ Status Ring 2.1.1 → 2.2.0, plus a matching change in TascamVolume (`~/Projects
 - AC9 TascamVolume, master = other device while US-4x4 is default: resolver unit test puts every non-excluded, non-self process into `routed`. Live (only with the US-4x4): music plays only on the master device, not doubled on the interface; Traktor still plays on the interface.
 - AC10 Energy: with the master on and nothing playing for 10 s, the master engine's IO is stopped (debug log `master io=stopped`), and `top -l 2 -stats pid,cpu -pid <StatusRing PID>` shows under 1 % CPU.
 - AC11 Normal use: per-app slider, mute, per-app output menu, master volume slider, output and input switching, popover open and close all still work; all existing tests pass.
-- AC12 Live call (needs Jurek, see Proof): during a WhatsApp call, master = MacBook Air Speakers puts the other person's voice on the speakers; master = soundcore P31i puts it on the headphones; no crackle.
+- AC12 Live call (needs Jurek, see Proof): during a WhatsApp call, master = MacBook Air Speakers puts the other person's voice on the speakers; master = soundcore P31i puts it on the headphones; no crackle, and the other person reports no echo of their own voice.
 
 ## 2. Read first
 
