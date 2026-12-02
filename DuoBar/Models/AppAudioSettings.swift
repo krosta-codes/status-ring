@@ -55,6 +55,9 @@ struct AppAudioSetting: Equatable {
 /// Reads and writes the `appAudio` dictionary in UserDefaults.
 final class AppAudioSettingsStore {
     static let notificationName = "com.jurek.statusring.appAudioChanged"
+    static let masterKey = "appAudioMaster"
+    static let masterExcludeKey = "appAudioMasterExclude"
+    static let defaultMasterExclude = ["com.native-instruments.", "com.ableton.live", "com.pioneerdj."]
 
     private let defaults: UserDefaults
     private let post: () -> Void
@@ -96,5 +99,29 @@ final class AppAudioSettingsStore {
         var all = load()
         all.removeValue(forKey: bundleID)
         save(all)
+    }
+
+    // MARK: master output
+
+    /// Master device UID; absent or empty string = Off.
+    func loadMaster() -> String? {
+        guard let uid = defaults.string(forKey: Self.masterKey), !uid.isEmpty else { return nil }
+        return uid
+    }
+
+    /// nil (or empty) removes the key. Posts the same change notification.
+    func saveMaster(_ uid: String?) {
+        if let uid, !uid.isEmpty {
+            defaults.set(uid, forKey: Self.masterKey)
+        } else {
+            defaults.removeObject(forKey: Self.masterKey)
+        }
+        post()
+    }
+
+    /// Bundle ID prefixes that stay outside the master (D4). Default when the key is absent.
+    func loadMasterExclude() -> [String] {
+        guard let raw = defaults.array(forKey: Self.masterExcludeKey) else { return Self.defaultMasterExclude }
+        return raw.compactMap { $0 as? String }.filter { !$0.isEmpty }
     }
 }

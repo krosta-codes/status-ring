@@ -100,6 +100,166 @@ final class AppAudioTests: XCTestCase {
         XCTAssertEqual(owner(s, default: usb, handoff: HandoffState(active: false, deviceUID: usb)), .statusRing(targetUID: usb))
     }
 
+    // MARK: master
+
+    private let master = "EMBERTON-UID"
+    private func mOwner(_ s: AppAudioSetting?, default d: String, handoff: HandoffState,
+                        master m: String? = "EMBERTON-UID", bundle: String? = nil) -> AppAudioOwner {
+        AppAudioOwnership.owner(setting: s, defaultOutputUID: d, deviceExists: exists, handoff: handoff,
+                                master: m, bundleID: bundle,
+                                masterExcludePrefixes: AppAudioSettingsStore.defaultMasterExclude)
+    }
+
+    func testOwnershipMasterOffIsOldBehavior() {
+        XCTAssertEqual(mOwner(AppAudioSetting(volume: 0.3), default: "SPK", handoff: .inactive, master: nil),
+                       .statusRing(targetUID: "SPK"))
+    }
+
+    func testOwnershipMasterRouteOnlyIsUntouched() {
+        XCTAssertEqual(mOwner(AppAudioSetting(outputUID: "SPK"), default: "SPK", handoff: .inactive), .untouched)
+        XCTAssertEqual(mOwner(nil, default: "SPK", handoff: .inactive), .untouched)
+    }
+
+    func testOwnershipMasterVolumeOrMuteGoesToMaster() {
+        XCTAssertEqual(mOwner(AppAudioSetting(volume: 0.3, outputUID: "SPK"), default: "SPK", handoff: .inactive),
+                       .statusRing(targetUID: master))
+        XCTAssertEqual(mOwner(AppAudioSetting(muted: true), default: "SPK", handoff: .inactive),
+                       .statusRing(targetUID: master))
+    }
+
+    func testOwnershipMasterMissingFallsBack() {
+        let s = AppAudioSetting(volume: 0.3)
+        XCTAssertEqual(mOwner(s, default: "SPK", handoff: .inactive, master: "GONE"), .statusRing(targetUID: "SPK"))
+        XCTAssertEqual(mOwner(AppAudioSetting(outputUID: "SPK"), default: other, handoff: .inactive, master: "GONE"),
+                       .statusRing(targetUID: "SPK"))
+    }
+
+    func testOwnershipMasterIsHandoffDefault() {
+        XCTAssertEqual(mOwner(AppAudioSetting(volume: 0.3, outputUID: "SPK"), default: usb, handoff: active, master: usb), .tascam)
+        XCTAssertEqual(mOwner(AppAudioSetting(outputUID: "SPK"), default: usb, handoff: active, master: usb), .untouched)
+    }
+
+    func testOwnershipMasterHandoffDefaultElsewhere() {
+        XCTAssertEqual(mOwner(AppAudioSetting(volume: 0.3), default: other, handoff: active, master: usb),
+                       .statusRing(targetUID: usb))
+        XCTAssertEqual(mOwner(AppAudioSetting(volume: 0.3), default: usb, handoff: .inactive, master: usb),
+                       .statusRing(targetUID: usb))
+    }
+
+    func testOwnershipMasterExcludedAppKeepsOldResult() {
+        let s = AppAudioSetting(volume: 0.3, outputUID: "SPK")
+        XCTAssertEqual(mOwner(s, default: other, handoff: .inactive, bundle: "com.native-instruments.Traktor"),
+                       .statusRing(targetUID: "SPK"))
+        XCTAssertEqual(mOwner(AppAudioSetting(outputUID: "SPK"), default: other, handoff: .inactive, bundle: "com.ableton.live"),
+                       .statusRing(targetUID: "SPK"))
+    }
+
+    func testMasterEngineTargetCases() {
+        func t(_ m: String?, _ d: String, _ h: HandoffState) -> String? {
+            AppAudioOwnership.masterEngineTarget(master: m, defaultOutputUID: d, deviceExists: exists, handoff: h)
+        }
+        XCTAssertNil(t(nil, other, active))
+        XCTAssertEqual(t(other, "SPK", active), other)
+        XCTAssertNil(t(usb, usb, active))
+        XCTAssertEqual(t(usb, other, active), usb)
+        XCTAssertEqual(t(usb, usb, .inactive), usb)
+    }
+
+    func testMasterEngineTargetMissing() {
+        XCTAssertNil(AppAudioOwnership.masterEngineTarget(master: "GONE", defaultOutputUID: "SPK",
+                                                          deviceExists: exists, handoff: active))
+    }
+
+    // MARK: route label
+
+    private let outs: [(uid: String, name: String)] = [("SPK", "MacBook Air Speakers"), ("EMBERTON-UID", "Soundcore")]
+    private func label(_ s: AppAudioSetting?, master m: String? = nil) -> RouteLabel {
+        AppAudioOwnership.routeLabel(setting: s, master: m, outputs: outs, deviceExists: exists)
+    }
+
+    func testRouteLabelDefault() {
+        XCTAssertEqual(label(nil), RouteLabel(kind: .default, overridden: false))
+        XCTAssertEqual(label(AppAudioSetting(volume: 0.5)), RouteLabel(kind: .default, overridden: false))
+    }
+
+    func testRouteLabelDevice() {
+        XCTAssertEqual(label(AppAudioSetting(outputUID: "SPK")),
+                       RouteLabel(kind: .device(name: "MacBook Air Speakers"), overridden: false))
+    }
+
+    func testRouteLabelMissingUsesNameOrUID() {
+        let offline: [(uid: String, name: String)] = [("GONE", "Old Headset")]
+        let withName = AppAudioOwnership.routeLabel(setting: AppAudioSetting(outputUID: "GONE"), master: nil,
+                                                    outputs: offline, deviceExists: exists)
+        XCTAssertEqual(withName.kind, .missing(name: "Old Headset"))
+        XCTAssertEqual(label(AppAudioSetting(outputUID: "GONE")).kind, .missing(name: "GONE"))
+    }
+
+    func testRouteLabelOverridden() {
+        XCTAssertEqual(label(AppAudioSetting(outputUID: other), master: "SPK"),
+                       RouteLabel(kind: .device(name: "MacBook Air Speakers"), overridden: true))
+        XCTAssertEqual(label(nil, master: "SPK").overridden, true)
+    }
+
+    func testRouteLabelMasterMissingShowsPerApp() {
+        XCTAssertEqual(label(AppAudioSetting(outputUID: other), master: "GONE"),
+                       RouteLabel(kind: .device(name: "Soundcore"), overridden: false))
+    }
+
+    // MARK: master exclusion
+
+    func testMasterExclusionSkipsOwnPID() {
+        let ids = AppAudioOwnership.masterExclusion(
+            processes: [MasterProcess(objectID: 1, pid: 50, bundleID: nil, groupBundleID: nil),
+                        MasterProcess(objectID: 2, pid: 51, bundleID: nil, groupBundleID: nil)],
+            ownPID: 50, tascamBundle: AppAudioGrouping.tascamBundleID, excludePrefixes: [], appsWithEngine: [])
+        XCTAssertEqual(ids, [1])
+    }
+
+    func testMasterExclusionRules() {
+        let procs = [
+            MasterProcess(objectID: 1, pid: 1, bundleID: "com.jurek.tascamvolume", groupBundleID: nil),
+            MasterProcess(objectID: 2, pid: 2, bundleID: nil, groupBundleID: "com.jurek.tascamvolume"),
+            MasterProcess(objectID: 3, pid: 3, bundleID: "com.native-instruments.Traktor", groupBundleID: nil),
+            MasterProcess(objectID: 4, pid: 4, bundleID: nil, groupBundleID: "com.ableton.live"),
+            MasterProcess(objectID: 5, pid: 5, bundleID: "a.helper", groupBundleID: "net.whatsapp.WhatsApp"),
+            MasterProcess(objectID: 6, pid: 6, bundleID: nil, groupBundleID: nil),
+            MasterProcess(objectID: 7, pid: 7, bundleID: "org.mozilla.firefox", groupBundleID: nil),
+        ]
+        let ids = AppAudioOwnership.masterExclusion(
+            processes: procs, ownPID: 999, tascamBundle: AppAudioGrouping.tascamBundleID,
+            excludePrefixes: AppAudioSettingsStore.defaultMasterExclude, appsWithEngine: ["net.whatsapp.WhatsApp"])
+        XCTAssertEqual(ids, [1, 2, 3, 4, 5])
+    }
+
+    // MARK: master settings
+
+    func testMasterRoundTrip() {
+        XCTAssertNil(store.loadMaster())
+        store.saveMaster("UID-1")
+        XCTAssertEqual(store.loadMaster(), "UID-1")
+        XCTAssertEqual(defaults.string(forKey: "appAudioMaster"), "UID-1")
+        store.saveMaster(nil)
+        XCTAssertNil(store.loadMaster())
+        XCTAssertNil(defaults.object(forKey: "appAudioMaster"))
+        defaults.set("", forKey: "appAudioMaster")
+        XCTAssertNil(store.loadMaster())
+        XCTAssertEqual(posts, 2)
+    }
+
+    func testMasterExcludeDefaultAndOverride() {
+        XCTAssertEqual(store.loadMasterExclude(), ["com.native-instruments.", "com.ableton.live", "com.pioneerdj."])
+        defaults.set(["x.y."], forKey: "appAudioMasterExclude")
+        XCTAssertEqual(store.loadMasterExclude(), ["x.y."])
+    }
+
+    func testMasterDoesNotTouchAppAudio() {
+        store.set(AppAudioSetting(volume: 0.5, outputUID: "SPK"), for: "a.b")
+        let before = defaults.dictionary(forKey: "appAudio") as NSDictionary?
+        store.saveMaster("X"); store.saveMaster(nil)
+        XCTAssertEqual(defaults.dictionary(forKey: "appAudio") as NSDictionary?, before)
+    }
+
     // MARK: grouping
 
     private func proc(_ pid: pid_t, _ bundle: String?, playing: Bool = true, obj: UInt32) -> AudioProcessInfo {
