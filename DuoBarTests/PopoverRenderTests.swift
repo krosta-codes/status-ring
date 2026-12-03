@@ -130,16 +130,72 @@ final class PopoverRenderTests: XCTestCase {
         try writePNG(view, named: "DuoBar-Popover-Long-Labels.png")
     }
 
+    @available(macOS 14.2, *)
     @MainActor
-    private func writePNG<Content: View>(_ content: Content, named name: String) throws {
+    func testRenderAppVolumeMasterHeaderAndRows() throws {
+        let speakers = (uid: "BuiltInSpeakerDevice", name: "MacBook Air Speakers")
+        let blackHole = (uid: "BlackHole2ch_UID", name: "BlackHole 2ch")
+        let outputs = [speakers, blackHole]
+        func row(_ id: String, _ name: String, uid: String? = nil, volume: Double = 1) -> AppAudioRow {
+            AppAudioRow(id: id, name: name, icon: nil, isPlaying: true,
+                        setting: AppAudioSetting(volume: volume, outputUID: uid),
+                        owner: .untouched)
+        }
+        func panel(master: String?, connected: Bool, apps: [AppAudioRow]) -> some View {
+            VStack(alignment: .leading, spacing: 8) {
+                AllAppsHeaderView(master: master, masterConnected: connected, outputs: outputs, onSelect: { _ in })
+                VStack(spacing: 2) {
+                    ForEach(apps) { app in
+                        AppVolumeRowView(
+                            app: app,
+                            route: AppAudioOwnership.routeLabel(
+                                setting: app.setting,
+                                master: master,
+                                outputs: outputs,
+                                deviceExists: { uid in outputs.contains { $0.uid == uid } }
+                            ),
+                            outputs: outputs,
+                            onMute: { _ in }, onVolume: { _ in }, onOutput: { _ in }, onReset: {}
+                        )
+                    }
+                }
+            }
+            .padding(10)
+            .frame(width: 300)
+            .background(Color(nsColor: .windowBackgroundColor))
+        }
+        let apps = [
+            row("net.whatsapp.WhatsApp", "WhatsApp", uid: speakers.uid, volume: 0.8),
+            row("com.apple.Music", "Music", volume: 0.6),
+            row("com.example.Gone", "Old Interface Player", uid: "GoneUID_USB"),
+        ]
+        let cases: [(String, String?, Bool)] = [("master-off", nil, false), ("master-on", blackHole.uid, true), ("master-missing", "UnpluggedUID", false)]
+        for (name, master, connected) in cases {
+            for dark in [false, true] {
+                let view = panel(master: master, connected: connected, apps: apps)
+                    .environment(\.colorScheme, dark ? .dark : .light)
+                try writePNG(view, named: "AppVolume-\(name)-\(dark ? "dark" : "light").png", dark: dark, inRenders: true)
+            }
+        }
+    }
+
+    @MainActor
+    private func writePNG<Content: View>(_ content: Content, named name: String, dark: Bool = true, inRenders: Bool = false) throws {
         let hostingView = NSHostingView(rootView: content)
-        hostingView.appearance = NSAppearance(named: .darkAqua)
+        hostingView.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         hostingView.frame = NSRect(origin: .zero, size: hostingView.fittingSize)
         hostingView.layoutSubtreeIfNeeded()
         let representation = try XCTUnwrap(hostingView.bitmapImageRepForCachingDisplay(in: hostingView.bounds))
         hostingView.cacheDisplay(in: hostingView.bounds, to: representation)
         let png = try XCTUnwrap(representation.representation(using: .png, properties: [:]))
-        try png.write(to: FileManager.default.temporaryDirectory.appendingPathComponent(name), options: .atomic)
+        var directory = FileManager.default.temporaryDirectory
+        if inRenders {
+            // <repo>/DuoBarTests/PopoverRenderTests.swift -> <repo>/build/renders
+            directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("build/renders", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        try png.write(to: directory.appendingPathComponent(name), options: .atomic)
         XCTAssertGreaterThan(png.count, 1_000)
     }
 }

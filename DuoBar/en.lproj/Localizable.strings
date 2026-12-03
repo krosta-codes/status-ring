@@ -153,3 +153,6 @@
 "Reset" = "Reset";
 "Allow System Audio Recording" = "Allow System Audio Recording";
 "Status Ring needs System Audio Recording to change an app's volume." = "Status Ring needs System Audio Recording to change an app's volume.";
+"All apps" = "All apps";
+"Set by All apps" = "Set by All apps";
+"(not connected)" = "(not connected)";

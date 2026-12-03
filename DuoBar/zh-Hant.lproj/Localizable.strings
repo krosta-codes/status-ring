@@ -153,3 +153,6 @@
 "Reset" = "重置";
 "Allow System Audio Recording" = "允許錄製系統音訊";
 "Status Ring needs System Audio Recording to change an app's volume." = "Status Ring 需要「系統音訊錄製」權限才能調整 App 的音量。";
+"All apps" = "所有 App";
+"Set by All apps" = "由「所有 App」設定";
+"(not connected)" = "（未連線）";

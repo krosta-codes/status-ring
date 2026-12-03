@@ -6,6 +6,10 @@ struct AppVolumePanelView: View {
     @ObservedObject var store: AppAudioStore
     let onBack: () -> Void
 
+    private var outputPairs: [(uid: String, name: String)] { store.outputs.map { ($0.uid, $0.name) } }
+
+    private func deviceExists(_ uid: String) -> Bool { store.outputs.contains { $0.uid == uid } }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
@@ -41,6 +45,13 @@ struct AppVolumePanelView: View {
                 .padding(.horizontal, 4)
             }
 
+            AllAppsHeaderView(
+                master: store.master,
+                masterConnected: store.masterConnected,
+                outputs: store.outputs.map { ($0.uid, $0.name) },
+                onSelect: { store.setMaster($0) }
+            )
+
             if store.apps.isEmpty {
                 Text(localized("No apps are playing audio"))
                     .font(.system(size: 11))
@@ -51,7 +62,20 @@ struct AppVolumePanelView: View {
                 ScrollView {
                     LazyVStack(spacing: 2) {
                         ForEach(store.apps) { app in
-                            AppVolumeRowView(app: app, store: store)
+                            AppVolumeRowView(
+                                app: app,
+                                route: AppAudioOwnership.routeLabel(
+                                    setting: app.setting,
+                                    master: store.master,
+                                    outputs: outputPairs,
+                                    deviceExists: deviceExists
+                                ),
+                                outputs: outputPairs,
+                                onMute: { store.setMuted($0, for: app.id) },
+                                onVolume: { store.setVolume($0, for: app.id) },
+                                onOutput: { store.setOutput($0, for: app.id) },
+                                onReset: { store.reset(app.id) }
+                            )
                         }
                     }
                 }
@@ -76,10 +100,104 @@ struct AppVolumePanelView: View {
     }
 }
 
+/// Section header above the list: one output for every app. Plain values, no CoreAudio.
+struct AllAppsHeaderView: View {
+    let master: String?
+    let masterConnected: Bool
+    let outputs: [(uid: String, name: String)]
+    let onSelect: (String?) -> Void
+
+    private var menuText: String {
+        guard let master, !master.isEmpty else { return localized("Off") }
+        return outputs.first { $0.uid == master }?.name ?? master
+    }
+
+    private var menuSuffix: String? {
+        guard let master, !master.isEmpty, !masterConnected else { return nil }
+        return localized("(not connected)")
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(localized("All apps"))
+                .font(.system(size: 12, weight: .semibold))
+                .lineLimit(1)
+
+            Spacer(minLength: 8)
+
+            Menu {
+                Button { onSelect(nil) } label: {
+                    if master == nil {
+                        Label(localized("Off"), systemImage: "checkmark")
+                    } else {
+                        Text(localized("Off"))
+                    }
+                }
+                ForEach(outputs, id: \.uid) { device in
+                    Button { onSelect(device.uid) } label: {
+                        if master == device.uid {
+                            Label(device.name, systemImage: "checkmark")
+                        } else {
+                            Text(device.name)
+                        }
+                    }
+                }
+            } label: {
+                RouteMenuLabel(text: menuText, suffix: menuSuffix, maxWidth: 160)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel(localized("All apps"))
+            .accessibilityValue(menuSuffix.map { "\(menuText) \($0)" } ?? menuText)
+        }
+        .padding(.horizontal, 6)
+        .padding(.top, 2)
+        .padding(.bottom, 4)
+    }
+}
+
+/// Text plus a small chevron, the label of every output menu.
+struct RouteMenuLabel: View {
+    let text: String
+    /// Never truncated: the name shrinks first so "(not connected)" always stays readable.
+    var suffix: String?
+    var maxWidth: CGFloat = 120
+
+    var body: some View {
+        HStack(spacing: 3) {
+            HStack(spacing: 3) {
+                Text(text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .layoutPriority(0)
+                if let suffix {
+                    Text(suffix)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .layoutPriority(1)
+                }
+            }
+            .font(.system(size: 11))
+            .frame(maxWidth: maxWidth, alignment: .trailing)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 8, weight: .semibold))
+        }
+        .foregroundStyle(.secondary)
+        .contentShape(Rectangle())
+    }
+}
+
 @available(macOS 14.2, *)
-private struct AppVolumeRowView: View {
+struct AppVolumeRowView: View {
     let app: AppAudioRow
-    let store: AppAudioStore
+    let route: RouteLabel
+    let outputs: [(uid: String, name: String)]
+    let onMute: (Bool) -> Void
+    let onVolume: (Double) -> Void
+    let onOutput: (String?) -> Void
+    let onReset: () -> Void
 
     /// Local value so the thumb follows the drag even before the store republishes.
     @State private var dragValue: Double?
@@ -98,7 +216,7 @@ private struct AppVolumeRowView: View {
 
                 HStack(spacing: 6) {
                     Button {
-                        store.setMuted(!app.setting.muted, for: app.id)
+                        onMute(!app.setting.muted)
                     } label: {
                         Image(systemName: symbol)
                             .font(.system(size: 11, weight: .semibold))
@@ -114,7 +232,7 @@ private struct AppVolumeRowView: View {
                             get: { level },
                             set: { newValue in
                                 dragValue = newValue
-                                store.setVolume(newValue, for: app.id)
+                                onVolume(newValue)
                             }
                         ),
                         in: 0...1,
@@ -123,6 +241,7 @@ private struct AppVolumeRowView: View {
                         }
                     )
                     .controlSize(.mini)
+                    .frame(minWidth: 70)
                     .accessibilityLabel("\(localized("Volume")) \(app.name)")
                     .accessibilityValue(localized("%d%%", Int((level * 100).rounded())))
 
@@ -134,7 +253,7 @@ private struct AppVolumeRowView: View {
         .padding(.vertical, 4)
         .opacity(app.isPlaying ? 1 : 0.5)
         .contextMenu {
-            Button(localized("Reset")) { store.reset(app.id) }
+            Button(localized("Reset")) { onReset() }
         }
     }
 
@@ -160,15 +279,22 @@ private struct AppVolumeRowView: View {
         }
     }
 
-    private var currentOutputName: String {
-        guard let uid = app.setting.outputUID else { return localized("Follow default") }
-        return store.outputs.first { $0.uid == uid }?.name ?? localized("Follow default")
+    private var routeText: String {
+        switch route.kind {
+        case .default: return localized("Default")
+        case .device(let name), .missing(let name): return name
+        }
+    }
+
+    private var routeSuffix: String? {
+        if case .missing = route.kind { return localized("(not connected)") }
+        return nil
     }
 
     private var outputMenu: some View {
         Menu {
             Button {
-                store.setOutput(nil, for: app.id)
+                onOutput(nil)
             } label: {
                 if app.setting.outputUID == nil {
                     Label(localized("Follow default"), systemImage: "checkmark")
@@ -176,9 +302,9 @@ private struct AppVolumeRowView: View {
                     Text(localized("Follow default"))
                 }
             }
-            ForEach(store.outputs) { device in
+            ForEach(outputs, id: \.uid) { device in
                 Button {
-                    store.setOutput(device.uid, for: app.id)
+                    onOutput(device.uid)
                 } label: {
                     if app.setting.outputUID == device.uid {
                         Label(device.name, systemImage: "checkmark")
@@ -188,13 +314,15 @@ private struct AppVolumeRowView: View {
                 }
             }
         } label: {
-            Image(systemName: "speaker.wave.2.circle")
-                .font(.system(size: 13))
+            RouteMenuLabel(text: routeText, suffix: routeSuffix)
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
+        .disabled(route.overridden)
+        .help(route.overridden ? localized("Set by All apps") : "")
         .accessibilityLabel(app.name)
-        .accessibilityValue(currentOutputName)
+        .accessibilityValue(routeSuffix.map { "\(routeText) \($0)" } ?? routeText)
     }
 }

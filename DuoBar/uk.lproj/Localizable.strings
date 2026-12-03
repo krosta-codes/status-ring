@@ -153,3 +153,6 @@
 "Reset" = "Скинути";
 "Allow System Audio Recording" = "Дозволити запис системного звуку";
 "Status Ring needs System Audio Recording to change an app's volume." = "Status Ring потрібен доступ до запису системного звуку, щоб змінювати гучність програми.";
+"All apps" = "Усі програми";
+"Set by All apps" = "Задано в «Усі програми»";
+"(not connected)" = "(не підключено)";

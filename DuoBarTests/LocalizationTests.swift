@@ -71,7 +71,10 @@ final class LocalizationTests: XCTestCase {
         "Join",
         "Unable to Join",
         "Location access is needed to show Wi-Fi network names.",
-        "Open System Settings…"
+        "Open System Settings…",
+        "All apps",
+        "Set by All apps",
+        "(not connected)"
     ]
 
     func testAllSupportedLocalizationResourcesExist() {

@@ -33,6 +33,10 @@ final class AppAudioStore: ObservableObject {
     @Published private(set) var outputs: [AudioDeviceStatus] = []
     @Published private(set) var permission: AppAudioPermission = .unknown
     @Published private(set) var handoff: HandoffState = .inactive
+    /// Master output device UID (nil = Off). The popover reads this and `masterConnected` directly.
+    @Published private(set) var master: String?
+    /// True when a master is set and its device exists right now.
+    @Published private(set) var masterConnected = false
 
     /// The popover sets this; while true a 2 s safety poll refreshes discovery.
     var popoverVisible = false {
@@ -67,6 +71,22 @@ final class AppAudioStore: ObservableObject {
     private var zeroReads: [String: Int] = [:]
     private var started = false
 
+    // Master output (D2, D9 to D12)
+    private var masterExclude: [String] = AppAudioSettingsStore.defaultMasterExclude
+    private var masterEngine: MasterTapEngine? {
+        didSet { updateTickTimer() }
+    }
+    private var masterSignature: String?
+    /// Signature (target + exclusion set) that failed to start or was dropped; not retried until it changes.
+    private var masterFailed: String?
+    private var masterZeroReads = 0
+    private var masterDebounce: DispatchWorkItem?
+    private var masterNoOwnLogged = false
+    private var masterOwnRechecks = 0
+    private var lastDebugMasterRaw: String?
+    private var lastDebugExcludeRaw: NSArray?
+    private static let masterDebounceSeconds = 0.3
+
     private struct Listener {
         let object: AudioObjectID
         var address: AudioObjectPropertyAddress
@@ -96,10 +116,15 @@ final class AppAudioStore: ObservableObject {
         failed = [:]
         zeroReads = [:]
         settings = settingsStore.load()
+        master = settingsStore.loadMaster()
+        masterExclude = settingsStore.loadMasterExclude()
+        masterFailed = nil
+        masterSignature = nil
+        masterZeroReads = 0
 
         service.onChange = { [weak self] list in
             self?.audioApps = list
-            self?.reconcile()
+            self?.reconcile(debounceMaster: true)
         }
         service.start()
         audioApps = service.apps
@@ -175,6 +200,10 @@ final class AppAudioStore: ObservableObject {
         outputService.onStatusChange = nil
         for engine in engines.values { engine.stop() }
         engines = [:]
+        masterDebounce?.cancel(); masterDebounce = nil
+        masterEngine?.stop()
+        masterEngine = nil
+        masterSignature = nil
     }
 
     // MARK: Public API
@@ -196,6 +225,17 @@ final class AppAudioStore: ObservableObject {
         var s = settings[bundleID] ?? AppAudioSetting()
         s.outputUID = uid
         write(s, for: bundleID)
+    }
+
+    /// `nil` = Off (per-app routes apply). Writes `appAudioMaster` and posts the change notification.
+    func setMaster(_ uid: String?) {
+        let value = (uid?.isEmpty ?? true) ? nil : uid
+        settingsStore.saveMaster(value)
+        guard value != master else { return }
+        master = value
+        masterFailed = nil
+        masterZeroReads = 0
+        reconcile()
     }
 
     func reset(_ bundleID: String) {
@@ -236,8 +276,25 @@ final class AppAudioStore: ObservableObject {
     private func reloadSettingsIfChanged() {
         guard started else { return }
         updateTickTimer()
+        // Master first: it must reload even when `appAudio` itself is unchanged.
+        var masterChanged = false
+        let freshMaster = settingsStore.loadMaster()
+        if freshMaster != master {
+            master = freshMaster
+            masterFailed = nil
+            masterZeroReads = 0
+            masterChanged = true
+        }
+        let freshExclude = settingsStore.loadMasterExclude()
+        if freshExclude != masterExclude {
+            masterExclude = freshExclude
+            masterChanged = true
+        }
         let fresh = settingsStore.load()
-        guard fresh != settings else { return }
+        guard fresh != settings else {
+            if masterChanged { reconcile() }
+            return
+        }
         for key in Set(fresh.keys).union(settings.keys) where fresh[key] != settings[key] { settingChanged(key) }
         settings = fresh
         reconcile()
@@ -257,9 +314,17 @@ final class AppAudioStore: ObservableObject {
         }
     }
 
-    private func reconcile() {
+    /// D13: a device counts as present only when it has output streams (an input-only device cannot play).
+    private func outputDeviceExists(uid: String) -> Bool {
+        guard let device = deviceObject(uid: uid) else { return false }
+        return !CAQuery.objects(device, kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput).isEmpty
+    }
+
+    private func reconcile(debounceMaster: Bool = false) {
         guard started else { return }
         let defaultUID = defaultOutputUID()
+        let connected = master.map { outputDeviceExists(uid: $0) } ?? false
+        if connected != masterConnected { masterConnected = connected }
         var rows: [AppAudioRow] = []
         var seen = Set<String>()
 
@@ -270,7 +335,8 @@ final class AppAudioStore: ObservableObject {
             if let defaultUID {
                 owner = AppAudioOwnership.owner(
                     setting: setting, defaultOutputUID: defaultUID,
-                    deviceExists: { self.deviceObject(uid: $0) != nil }, handoff: handoff)
+                    deviceExists: { self.outputDeviceExists(uid: $0) }, handoff: handoff,
+                    master: master, bundleID: app.bundleID, masterExcludePrefixes: masterExclude)
             } else {
                 owner = .untouched
             }
@@ -303,7 +369,132 @@ final class AppAudioStore: ObservableObject {
         let unchanged = rows.count == apps.count && zip(rows, apps).allSatisfy { $0.sameContent(as: $1) }
         if !unchanged { apps = rows }
 
+        reconcileMaster(defaultUID: defaultUID, debounce: debounceMaster)
         syncDeviceListeners()
+    }
+
+    // MARK: Master engine
+
+    private struct MasterPlan {
+        let target: String
+        let exclusion: [AudioObjectID]
+        var signature: String { "\(target)|\(exclusion)" }
+    }
+
+    /// The raw CoreAudio process list with bundle IDs and the responsible app's bundle ID.
+    private func rawMasterProcesses() -> [MasterProcess] {
+        CAQuery.objects(CAQuery.system, kAudioHardwarePropertyProcessObjectList).compactMap { obj in
+            guard let pid: pid_t = CAQuery.value(obj, kAudioProcessPropertyPID, initial: pid_t(0)), pid > 0 else { return nil }
+            let own = CAQuery.string(obj, kAudioProcessPropertyBundleID).flatMap { $0.isEmpty ? nil : $0 }
+            let parent = AppAudioService.responsiblePID(pid)
+            let group = parent == pid ? own : NSRunningApplication(processIdentifier: parent)?.bundleIdentifier
+            return MasterProcess(objectID: obj, pid: pid, bundleID: own, groupBundleID: group)
+        }
+    }
+
+    private func masterExclusionList() -> [AudioObjectID] {
+        var ids = Set(AppAudioOwnership.masterExclusion(
+            processes: rawMasterProcesses(), ownPID: getpid(),
+            tascamBundle: AppAudioGrouping.tascamBundleID, excludePrefixes: masterExclude,
+            appsWithEngine: Set(engines.keys)))
+        if let own = MasterTapEngine.ownProcessObject() { ids.insert(own) }
+        return ids.sorted()
+    }
+
+    private func masterLog(_ line: String) {
+        os_log("%{public}@", log: Self.log, type: .default, line)
+    }
+
+    private func reconcileMaster(defaultUID: String?, debounce: Bool) {
+        let target = AppAudioOwnership.masterEngineTarget(
+            master: master, defaultOutputUID: defaultUID ?? "",
+            deviceExists: { self.outputDeviceExists(uid: $0) }, handoff: handoff)
+        guard let target else {
+            masterDebounce?.cancel(); masterDebounce = nil
+            masterOwnRechecks = 0
+            retireMaster()
+            return
+        }
+        // D11: without our own process object the tap would capture and mute our own output.
+        guard MasterTapEngine.ownProcessObject() != nil else {
+            if !masterNoOwnLogged { masterLog("master dropped no-own-object"); masterNoOwnLogged = true }
+            retireMaster()
+            return
+        }
+        masterNoOwnLogged = false
+        let plan = MasterPlan(target: target, exclusion: masterExclusionList())
+        if plan.signature == masterSignature {
+            masterDebounce?.cancel(); masterDebounce = nil
+            return
+        }
+        if masterFailed == plan.signature { return }
+        // D12: a changed exclusion set under a running engine of the same target is debounced.
+        // Only removals are debounced (dead objects are harmless); an added object is captured twice
+        // until the rebuild lands, so it rebuilds at once.
+        if debounce, let engine = masterEngine, engine.targetUID == target,
+           Set(plan.exclusion).isSubset(of: Set(engine.excludedProcessObjects)) {
+            guard masterDebounce == nil else { return }
+            let item = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.masterDebounce = nil
+                    self.reconcileMaster(defaultUID: self.defaultOutputUID(), debounce: false)
+                }
+            }
+            masterDebounce = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.masterDebounceSeconds, execute: item)
+            return
+        }
+        masterDebounce?.cancel(); masterDebounce = nil
+        startMaster(plan)
+    }
+
+    /// Fade the current master engine out and forget it (target nil, or a drop).
+    private func retireMaster() {
+        guard let old = masterEngine else { masterSignature = nil; return }
+        masterEngine = nil
+        masterSignature = nil
+        masterZeroReads = 0
+        old.fadeOut { old.stop() }
+    }
+
+    /// Make before break with a crossfade: new engine starts at gain 0, then both ramp over 15 ms.
+    private func startMaster(_ plan: MasterPlan) {
+        let fresh = MasterTapEngine(targetUID: plan.target, excludedProcessObjects: plan.exclusion)
+        let old = masterEngine
+        do {
+            try fresh.start()
+            masterEngine = fresh
+            masterSignature = plan.signature
+            masterFailed = nil
+            masterZeroReads = 0
+            fresh.fadeIn()
+            old?.fadeOut { old?.stop() }
+            // D11 safety net: our own object must be in the list; if it is new, rebuild (bounded).
+            let rawOwn = rawMasterProcesses().filter { $0.pid == getpid() }.map(\.objectID)
+            if rawOwn.contains(where: { !plan.exclusion.contains($0) }), masterOwnRechecks < 3 {
+                masterOwnRechecks += 1
+                DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated { self?.reconcile() }
+                }
+            } else {
+                masterOwnRechecks = 0
+            }
+        } catch {
+            fresh.stop()
+            masterFailed = plan.signature
+            masterEngine = nil
+            masterSignature = nil
+            old?.fadeOut { old?.stop() }
+            masterLog("master dropped start-failed \(error)")
+        }
+    }
+
+    private func dropMasterForPermission() {
+        masterFailed = masterSignature
+        permission = .suspectedDenied
+        retireMaster()
+        masterLog("master dropped permission")
     }
 
     private func applyEngine(for app: AudioApp, owner: AppAudioOwner, setting: AppAudioSetting?) {
@@ -357,6 +548,11 @@ final class AppAudioStore: ObservableObject {
         for engine in engines.values { engine.stop() }
         engines = [:]
         failed = [:]
+        masterDebounce?.cancel(); masterDebounce = nil
+        masterEngine?.stop()
+        masterEngine = nil
+        masterSignature = nil
+        masterFailed = nil
         reconcile()
     }
 
@@ -366,6 +562,12 @@ final class AppAudioStore: ObservableObject {
             engine.stop()
             engines.removeValue(forKey: id)
             failed.removeValue(forKey: id)
+        }
+        if let m = masterEngine, m.targetUID == uid {
+            m.stop()
+            masterEngine = nil
+            masterSignature = nil
+            masterFailed = nil
         }
         reconcile()
     }
@@ -388,7 +590,9 @@ final class AppAudioStore: ObservableObject {
     }
 
     private func syncDeviceListeners() {
-        let inUse = Set(engines.values.map(\.targetUID))
+        var inUse = Set(engines.values.map(\.targetUID))
+        if let m = masterEngine?.targetUID { inUse.insert(m) }
+        if let m = master { inUse.insert(m) }
         for uid in deviceListeners.keys where !inUse.contains(uid) {
             for l in deviceListeners[uid] ?? [] { remove(l) }
             deviceListeners.removeValue(forKey: uid)
@@ -421,7 +625,7 @@ final class AppAudioStore: ObservableObject {
 
     /// The 1 s tick (permission check, peaks, debug line) only has work while an engine exists or debug is on.
     private func updateTickTimer() {
-        let needed = started && (!engines.isEmpty || UserDefaults.standard.bool(forKey: PreferenceKeys.appAudioDebug))
+        let needed = started && (!engines.isEmpty || masterEngine != nil || UserDefaults.standard.bool(forKey: PreferenceKeys.appAudioDebug))
         if !needed {
             tickTimer?.invalidate()
             tickTimer = nil
@@ -436,6 +640,31 @@ final class AppAudioStore: ObservableObject {
         RunLoop.main.add(timer, forMode: .common)
     }
 
+    private func tickMaster(debug: Bool) {
+        guard let engine = masterEngine else { return }
+        let p = engine.peaks   // reading resets, so once per tick
+        let covered = audioApps.contains {
+            $0.isPlaying && engines[$0.bundleID] == nil
+                && !AppAudioOwnership.isMasterExcluded(bundleID: $0.bundleID, prefixes: masterExclude)
+        }
+        var drop = false
+        if p.input > 0 {
+            masterZeroReads = 0
+            if permission != .granted { permission = .granted }
+        } else if covered && permission != .granted {
+            masterZeroReads += 1
+            if masterZeroReads >= Self.zeroReadsForDenied { drop = true }
+        } else {
+            masterZeroReads = 0
+        }
+        if debug {
+            let own = MasterTapEngine.ownProcessObject().map { String($0) } ?? "none"
+            masterLog("master target=\(engine.targetUID) excluded=\(engine.excludedProcessObjects.count) own=\(own) "
+                + "in=\(String(format: "%.3f", p.input)) out=\(String(format: "%.3f", p.output))")
+        }
+        if drop { dropMasterForPermission(); syncDeviceListeners() }
+    }
+
     private func tick() {
         guard started else { return }
         let debug = UserDefaults.standard.bool(forKey: PreferenceKeys.appAudioDebug)
@@ -443,8 +672,12 @@ final class AppAudioStore: ObservableObject {
             // `defaults write` from outside does not reliably fire didChangeNotification.
             CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
             let raw = UserDefaults.standard.dictionary(forKey: PreferenceKeys.appAudio) as NSDictionary?
-            if raw != lastDebugSettingsRaw {
+            let rawMaster = UserDefaults.standard.string(forKey: AppAudioSettingsStore.masterKey)
+            let rawExclude = UserDefaults.standard.array(forKey: AppAudioSettingsStore.masterExcludeKey) as NSArray?
+            if raw != lastDebugSettingsRaw || rawMaster != lastDebugMasterRaw || rawExclude != lastDebugExcludeRaw {
                 lastDebugSettingsRaw = raw
+                lastDebugMasterRaw = rawMaster
+                lastDebugExcludeRaw = rawExclude
                 reloadSettingsIfChanged()
             }
         }
@@ -455,6 +688,7 @@ final class AppAudioStore: ObservableObject {
                 + "tascamTapped=\(tappedList.isEmpty ? "none" : tappedList)"
             os_log("%{public}@", log: Self.log, type: .default, line)
         }
+        tickMaster(debug: debug)
         guard !engines.isEmpty else { return }
 
         var deniedNow: [String] = []
