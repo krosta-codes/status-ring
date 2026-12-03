@@ -205,6 +205,15 @@ CP1 attempt 1 (17:2x): T1 and T5 agents died on the Sonnet 5-hour limit (resets 
 **CP2 done (2026-12-02/03).** T2 PASS (`M-T2.md`): copy, not share; crossfade swap measured +0.3 dB max vs single engine. T3 PASS (`M-T3.md`) after two lead changes: (1) debounce only for removals, added objects rebuild at once; (2) D13 output-capable check plus debug fault injection. Live (`M-CP2-live.md`): AC3 PASS (-53.1 dB on, -91.0 off; absolute level limited by BlackHole volume 0.5 and -18 dB sine), AC4 PASS (export identical), AC5 PASS (ratio 0.30, -10.4 dB), AC10 PASS (0.0 % CPU idle, no master line when Off), AC14 PASS (own=182 excluded, flat over 30 s), added-process rebuild PASS (no +6 dB in 133 bins). AC13 PASS after D13: `master dropped start-failed debug fault injection`, source unmuted 3 s later; microphone as master starts no engine. Open watch item: one unreproduced wedge in T3's first D13 run (source -91 dB, BlackHole capture hung until StatusRing relaunch); CP4 final check watches for an app left muted.
 **T4 done.** PASS (`M-T4.md`): All apps header, text route labels, suffix "(not connected)" never truncates (lead review fix), 3 keys in 6 lproj + requiredKeys, render PNGs `build/renders/AppVolume-master-{off,on,missing}-{light,dark}.png` read by lead, unslop scan 0 findings. Suite 363 green (lead re-ran).
 
+**CP3 (2026-12-03).** README: All apps paragraph under "What it does", notes on `appAudioMaster`, exclusion list, D8 system sounds, always-on energy cost and off switch, call echo risk under "Known quirks"; no dashes. `VERSION` 2.2.0, `build-local.sh` installs 2.2.0 (Info.plist read back), app running. Live popover screenshot (AC2 by click, AC6 live, AC11 click-through): **unverified**, no computer-use in this session; renders cover layout; needs Jurek's click-through below.
+**CP4 (2026-12-03).** TascamVolume installed (`./install.sh`, running). AC8, AC9 live: **unverified (no US-4x4)**, unit tests green. Final fail-safe: mute-proof source on BlackHole -53.1 dB alone, -53.1 dB with master tapping it (`master target=BlackHole2ch_UID ... in=0.125`), -53.1 dB right after `kill -9 StatusRing` (no stuck mute); relaunched, master deleted, debug off.
+**Open for Jurek (AC12 and click-through):**
+1. Open App Volume: first row "All apps" = Off; each row shows its output as text.
+2. Pick "MacBook Air Speakers" under All apps: rows turn grey, hover one row menu shows "Set by All apps". Play music: it comes from the speakers.
+3. WhatsApp call: the other person's voice on the MacBook speakers; switch All apps to "soundcore P31i": voice moves to the headphones within a second; no crackle. Ask the other person whether they hear their own voice (echo) while the speakers are the target.
+4. All apps = Off: WhatsApp goes back to its own route, music back to its own output.
+5. If echo shows up in step 3: decide on a per-app "keep out of All apps" toggle (prior art, SoundSource exempts calls); write it here first.
+
 
 ## Review findings
 

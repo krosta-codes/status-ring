@@ -20,6 +20,7 @@ My menu bar had a battery icon, a Wi-Fi icon, a volume icon and a system monitor
 - **Desktop Macs** (no battery) get the Adaptive Ring, which shows system load instead.
 - **Click it** for a popover: battery details, network speed, nearby Wi-Fi, audio output and input switching, volume and brightness, CPU, memory and storage tiles. Cards can be reordered.
 - **App Volume:** per-app volume (0 to 100 %, no boost), mute and per-app output device, remembered per bundle ID. Open it from the chevron on the Volume card. Needs macOS 14.2 or later.
+- **All apps (master output):** the first row of App Volume sends every app, calls included, to one device in one click. Each row then shows that device in grey, and its own menu is locked ("Set by All apps"). Volume and mute per app still apply. Set it back to Off and every app returns to the output you gave it before; those routes are never changed. Each row always shows its output as text ("MacBook Air Speakers", "Default", or a name with "(not connected)").
 - While the popover is open, the volume keys move its slider instead of popping the system overlay (needs Accessibility).
 
 ## Install
@@ -86,6 +87,11 @@ Needs Xcode in `/Applications` (the build itself does not). The script sets `DEV
 - With TascamVolume running and the TASCAM US-4x4 as default output, TascamVolume applies the per-app levels (handoff). An app routed explicitly to the US-4x4 is also scaled by TascamVolume's master keys.
 - Builds without the local signing certificate (other users' updates) ask for the System Audio Recording permission again after each update.
 - Per-app settings live in the `appAudio` defaults key, a dictionary keyed by bundle ID: `{ volume = 0.3; muted = 0; outputUID = "<device UID>"; }`. `outputUID` is optional (absent means follow the default output); an entry at 100 %, unmuted, without `outputUID` is removed.
+- All apps is stored as `appAudioMaster` (a device UID; absent means Off). If that device is unplugged, All apps acts as Off until it returns; the menu shows it with "(not connected)". Only devices with outputs count.
+- DJ and DAW apps stay outside All apps and keep their own output: `appAudioMasterExclude` is a list of bundle ID prefixes, default `com.native-instruments.`, `com.ableton.live`, `com.pioneerdj.`. Change it with `defaults write com.jurek.statusring appAudioMasterExclude -array <prefix> ...`.
+- System sounds (alerts, notifications) follow All apps too.
+- Energy: while All apps is on, Status Ring keeps one audio stream to that device running, also in silence (measured under 1 % CPU idle). Stopping it would let every app play on its old device again, because a paused tap releases the apps it mutes. With Bluetooth headphones as the target they stay awake while All apps is on. The off switch is All apps = Off; with Off nothing extra runs.
+- Calls: echo cancellation in call apps works against the device the app itself chose. If the other person hears an echo while All apps points at a speaker, use headphones or set All apps to Off for the call.
 - Diagnostics: `StatusRing --list-audio-apps` (hidden flag) lists the apps currently playing audio. For the debug log run `defaults write com.jurek.statusring appAudioDebug -bool true`, then `log stream --predicate 'subsystem == "com.jurek.statusring"'`.
 
 ## Credits
