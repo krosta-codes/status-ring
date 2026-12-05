@@ -1,0 +1,38 @@
+# Status Ring
+
+macOS menu bar glyph (battery ring, network, volume) with popover, CPU/memory tiles and per-app volume. Fork of DuoBar by Mike Li (MIT). Details: `README.md`.
+
+Class: public · Mac · AI: no · rung 2
+
+## File map
+
+- `DuoBar/App/`: app delegate, `SettingsView.swift`, single-instance lock.
+- `DuoBar/MenuBar/`: menu bar controller, glyph view, popover (`StatusPopoverView.swift`).
+- `DuoBar/Models/`: pure state and presentation logic (ring, battery, `AppAudio*`, performance decision); most unit tests target these.
+- `DuoBar/Services/`: system access (battery, Wi-Fi, Bluetooth, audio taps `AppTapEngine.swift` / `MasterTapEngine.swift`, `UpdateService.swift`, `TascamHandoffMonitor.swift`).
+- `DuoBar/UI/`: SwiftUI panels and rows (`AppVolumePanelView.swift`, `AudioOutputRow.swift`).
+- `DuoBarTests/`: XCTest suite. `DuoBar.xcodeproj/`: used by `run-tests.sh`.
+- `build-local.sh`: swiftc build (no Xcode) into `build/StatusRing.app`; `install.sh`, `update.sh`.
+- `assets/`: precompiled asset catalog and icon. `plans/`, `research/prior-art.md`, `docs/`, `tools/performance-ring/`.
+
+## Traps
+
+- Source folders and the project stay named `DuoBar` on purpose: renaming makes merging upstream fixes harder.
+- The app is built without Xcode: the asset catalog is precompiled in `assets/`. Change the icon there, not in `DuoBar/Assets.xcassets`.
+- `build-local.sh` picks the newest 26.x SDK because the macOS 27 SDK needs Xcode's SwiftUI macros. Override with `SDK=/path/to/MacOSX.sdk`.
+- `build-local.sh` without `--no-install` installs to `/Applications` and restarts the app. Use `--no-install` to test.
+- Keep the MIT notice of DuoBar in `LICENSE`.
+- App Volume needs macOS 14.2 or later; older systems hide the section.
+- Per-app settings: defaults key `appAudio` (by bundle ID, 100 % unmuted entries removed); master output: `appAudioMaster` (device UID, absent = Off); DJ/DAW apps excluded via `appAudioMasterExclude`.
+- Energy: with All apps on, one audio stream to the target device runs also in silence (a paused tap would release the apps). Off switch: All apps = Off. Nothing extra runs when Off.
+- With TascamVolume running and the US-4x4 as default output, TascamVolume applies the per-app levels (handoff, `TascamHandoffMonitor.swift`).
+- Without the local signing certificate each update asks for System Audio Recording again.
+- Defaults domain is `com.jurek.statusring`.
+
+## Verify
+
+```
+./run-tests.sh
+```
+
+Needs Xcode in `/Applications` (sets `DEVELOPER_DIR` itself). Last run: 363 tests, 6 skipped, 0 failures. One class: `./run-tests.sh AppAudioTests`. Log in `build/xctest.log`.
