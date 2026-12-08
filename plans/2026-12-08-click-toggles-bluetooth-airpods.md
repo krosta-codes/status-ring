@@ -168,6 +168,13 @@ Before each commit read the actual changed files, never an agent's summary. A ch
   - AC8 PASS (partial live): Network row tap opens Wi-Fi panel with its switch (`wifi-panel.png`); second glyph click closes the popover. Outside click covered by `HoverPopoverInteractionTests` only.
 - Notes: Bluetooth glyph is `dot.radiowaves.left.and.right` (no public Bluetooth SF Symbol). Paired devices are read off main on every popover open (needed for the row detail); notifications only while the panel is open.
 
+### CP3 (2026-12-08)
+
+- T3.1 + T3.2 (ca9c257): `AirPlayMenuOpener` (AX lookup in `com.apple.MenuBarAgent` extras, then ControlCenter, for `com.apple.menuextra.sound`; press if trusted, else Sound Settings `?output`), `AirPodsListeningModeService` (lstm/lsms, listener while panel visible), 16 tests. T3.1b (footer): AirPlay moved from the scroll list into the panel footer above "Sound Settings…", 1 test. Main: `./run-tests.sh` Executed 410 tests, 6 skipped, 0 failures; installed.
+- Live AC6 PASS: Listening Mode section under the selected AirPods (Off, Transparency, Adaptive, Noise Cancellation; `cp3/output-panel.png`); tap Adaptive, CoreAudio read-back `lstm` 4; tap Transparency, 3. External change (separate process sets `lstm` 2, as the Sound menu would): checkmark moves to Noise Cancellation without reopening (`cp3/mode-external-anc.png`); restored 3.
+- Live AC5 AirPlay part: row tap closes the popover and opens System Settings, Sound, Output tab (`cp3/airplay-sound-settings.png`). That list does NOT contain Krosta TV / Hauptschlafzimmer although `dns-sd -B _airplay._tcp` sees both. Sound is not in Jurek's menu bar (MenuBarAgent extras: only controlcenter, clock). Jurek decided: he shows Sound in the menu bar; then the row presses the real Sound menu (direct route, to be verified live). Footer visible without scrolling (`cp3/output-footer.png`).
+- Unplanned finding (written before build): first AirPlay row placement at the end of the scroll list was below the fold once Listening Mode shows; fixed by T3.1b.
+
 ## Review findings
 
 Sonnet review 2026-12-08, full report `plans/reports/plan-review-2026-12-08.md`. Cited line numbers checked out. Every finding below is binding and overrides the sections above where they differ.
