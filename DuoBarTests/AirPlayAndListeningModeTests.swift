@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import DuoBar
 
@@ -230,5 +231,38 @@ final class AirPodsListeningModeTests: XCTestCase {
         XCTAssertEqual(service.supportedModes, [.off, .adaptive])
         XCTAssertEqual(fake.modeHandlers.count, 1)
         XCTAssertEqual(fake.modeHandlers.values.first?.0, 30)
+    }
+}
+
+@MainActor
+final class AudioOutputPanelAirPlayFooterTests: XCTestCase {
+    private func panel(onAirPlay: (() -> Void)?) -> NSHostingView<AnyView> {
+        let devices = (0..<8).map {
+            AudioDeviceStatus(uid: "d\($0)", name: "Device \($0)", transport: .other, isAlive: true)
+        }
+        let view = AudioDevicePanelView(
+            title: "Audio Output", devices: devices, selectedUID: "d0", emptyText: "", failureText: "",
+            symbol: { _ in "speaker.wave.2" }, onSelect: { _ in true }, onBack: {}, onOpenSettings: {},
+            showsListeningMode: true, onAirPlay: onAirPlay
+        )
+        .padding(14).frame(width: 312, height: 420)
+        let host = NSHostingView(rootView: AnyView(view))
+        host.frame = NSRect(x: 0, y: 0, width: 312, height: 420)
+        host.layoutSubtreeIfNeeded()
+        return host
+    }
+
+    func testFooterOrderAndRender() throws {
+        XCTAssertEqual(AudioDevicePanelView.footerItems(hasAirPlay: true), [.airPlay, .soundSettings])
+        XCTAssertEqual(AudioDevicePanelView.footerItems(hasAirPlay: false), [.soundSettings])
+        for callback in [{} as (() -> Void)?, nil] {
+            let host = panel(onAirPlay: callback)
+            let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+            let name = callback == nil ? "StatusRing-Output-NoAirPlay.png" : "StatusRing-Output-AirPlayFooter.png"
+            try png.write(to: FileManager.default.temporaryDirectory.appendingPathComponent(name), options: .atomic)
+            XCTAssertGreaterThan(png.count, 1_000)
+        }
     }
 }

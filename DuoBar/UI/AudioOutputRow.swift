@@ -12,7 +12,7 @@ struct AudioDevicePanelView: View {
     let onSelect: (String) -> Bool
     let onBack: () -> Void
     let onOpenSettings: () -> Void
-    /// Output panel only: Listening Mode under the selected AirPods row, "AirPlay…" row at the end.
+    /// Output panel only: Listening Mode under the selected AirPods row, "AirPlay…" footer button above Sound Settings.
     var showsListeningMode = false
     var onAirPlay: (() -> Void)?
 
@@ -24,6 +24,13 @@ struct AudioDevicePanelView: View {
     static let modeRowHeight: CGFloat = 28
     /// The list is sized for this many rows; beyond it the list scrolls.
     static let maxGrowRows = 10
+
+    enum FooterItem: Equatable { case airPlay, soundSettings }
+
+    /// Footer buttons top to bottom: AirPlay (output panel only) directly above Sound Settings.
+    static func footerItems(hasAirPlay: Bool) -> [FooterItem] {
+        hasAirPlay ? [.airPlay, .soundSettings] : [.soundSettings]
+    }
 
     static func listHeight(rowCount: Int) -> CGFloat {
         guard rowCount > 0 else { return 0 }
@@ -68,9 +75,6 @@ struct AudioDevicePanelView: View {
                                 listeningModeSection
                             }
                         }
-                        if let onAirPlay {
-                            airPlayRow(onAirPlay)
-                        }
                     }
                 }
                 .scrollIndicators(.visible)
@@ -84,6 +88,24 @@ struct AudioDevicePanelView: View {
             }
 
             Divider()
+
+            if let onAirPlay, Self.footerItems(hasAirPlay: true).contains(.airPlay) {
+                Button(action: onAirPlay) {
+                    HStack(spacing: 6) {
+                        Image(systemName: AirPlayMenuOpener.symbolName)
+                            .font(.system(size: 11, weight: .medium))
+                            .frame(width: 16)
+                        Text(localized("AirPlay…"))
+                            .font(.system(size: 11.5, weight: .medium))
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(localized("AirPlay…"))
+            }
 
             Button(action: onOpenSettings) {
                 Text(localized("Sound Settings…"))
@@ -143,28 +165,6 @@ struct AudioDevicePanelView: View {
         )
         .accessibilityLabel(localized(mode.titleKey))
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
-    }
-
-    private func airPlayRow(_ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                ControlIconBadge(isActive: false, size: 26) {
-                    Image(systemName: AirPlayMenuOpener.symbolName)
-                }
-                .font(.system(size: 11, weight: .semibold))
-
-                Text(localized("AirPlay…"))
-                    .font(.system(size: 12))
-                    .lineLimit(1)
-
-                Spacer(minLength: 8)
-            }
-            .padding(.horizontal, 6)
-            .frame(height: Self.rowHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(localized("AirPlay…"))
     }
 
     private func deviceButton(_ device: AudioDeviceStatus) -> some View {
