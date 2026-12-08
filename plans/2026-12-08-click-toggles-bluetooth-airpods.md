@@ -156,6 +156,18 @@ Before each commit read the actual changed files, never an agent's summary. A ch
 - Lead check on merged main (a15a5ad): `./run-tests.sh` Executed 372 tests, 6 skipped, 0 failures; `./build-local.sh --no-install` built (signed with certificate). Popover opens on click, closes on second click (live, new build). Installed 2.2.0 restored afterwards.
 - Unplanned finding (T1.2): the popover window height is fixed at show time (`MenuBarController` `fittingSize`), about 7 device rows fit; more rows scroll with a visible bar. With 6 outputs plus the AirPlay row it fits today. Not built further; T3.1 must keep the AirPlay row inside the visible area (check with screenshot).
 
+### CP2 (2026-12-08)
+
+- T2.1 (3866eb2) Bluetooth power controller + device service, 8 tests. T2.2 (ef81845) LowPowerModeController, 5 tests, red check (`lowpowermode` to `lowpower`) failed then restored. T2.3 (18380a7) wiring, 8 tests (`BluetoothWiringTests`), red checks: Network badge routed to showDetail 5 failures, `.bluetooth` filtered from StoredOrder append 3 failures, both restored. 9 new strings in all 6 lprojs.
+- Lead check on main 18380a7: `./run-tests.sh` Executed 393 tests, 6 skipped, 0 failures; `./build-local.sh` installed and restarted /Applications/StatusRing.app.
+- Live (installed build, clicks on the real glyph, screenshots in `plans/reports/cp2/`):
+  - AC1 PASS: Network badge tap, `networksetup -getairportpower en0` Off, tap again On, network back (`ping` ok). Row shows "Wi-Fi disabled" (`wifi-off.png`); no trailing switch in the row (`popover.png`).
+  - AC2 PASS: Bluetooth row appended at the end of Jurek's saved order; badge tap `system_profiler` State Off (`bt-off.png`, Audio Output fell back to External Headphones), tap again State On, AirPods reconnected.
+  - AC3 PASS: Bluetooth panel lists 9 paired devices, AirPods Pro first with checkmark (`bt-panel.png`); tap disconnects (AirPods gone from Connected, default output External Headphones, panel updates live `bt-disconnected.png`), tap again reconnects (Connected: Jurek’s AirPods Pro, default output AirPods Pro). No TCC prompt appeared (existing grant for the signed identity).
+  - AC4 PASS: Battery badge tap `pmset -g` lowpowermode 1, badge filled, detail "Low Power Mode" (`lowpower-on.png`); tap again lowpowermode 0. Missing-sudoers hint path: unit-tested only (needs removing the sudoers file), live unverified.
+  - AC8 PASS (partial live): Network row tap opens Wi-Fi panel with its switch (`wifi-panel.png`); second glyph click closes the popover. Outside click covered by `HoverPopoverInteractionTests` only.
+- Notes: Bluetooth glyph is `dot.radiowaves.left.and.right` (no public Bluetooth SF Symbol). Paired devices are read off main on every popover open (needed for the row detail); notifications only while the panel is open.
+
 ## Review findings
 
 Sonnet review 2026-12-08, full report `plans/reports/plan-review-2026-12-08.md`. Cited line numbers checked out. Every finding below is binding and overrides the sections above where they differ.
