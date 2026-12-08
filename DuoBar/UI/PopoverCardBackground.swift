@@ -53,14 +53,29 @@ extension View {
 struct ControlIconBadge<Glyph: View>: View {
     var isActive: Bool
     var size: CGFloat = 30
+    /// When set, the badge is its own button (plain style, same look).
+    var onToggle: (() -> Void)? = nil
+    var accessibilityLabel: String? = nil
     @ViewBuilder var glyph: () -> Glyph
 
     var body: some View {
+        if let onToggle {
+            Button(action: onToggle) { badge }
+                .buttonStyle(.plain)
+                .accessibilityLabel(accessibilityLabel ?? "")
+                .accessibilityAddTraits(isActive ? .isSelected : [])
+        } else {
+            badge
+        }
+    }
+
+    private var badge: some View {
         glyph()
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(isActive ? Color.accentColor : Color.primary)
             .frame(width: size, height: size)
             .background(Circle().fill(isActive ? Color.white : Color.primary.opacity(0.14)))
+            .contentShape(Circle())
     }
 }
 

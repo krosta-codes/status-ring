@@ -18,6 +18,9 @@ struct StatusRow: View {
     let trailing: AnyView?
     var onActivate: (() -> Void)?
     var activationHint: String?
+    /// Badge becomes its own button (sibling of the row button, never nested).
+    var onIconToggle: (() -> Void)?
+    var iconToggleLabel: String?
 
     init(
         symbol: String,
@@ -30,7 +33,9 @@ struct StatusRow: View {
         accessory: Accessory = .none,
         trailing: AnyView? = nil,
         onActivate: (() -> Void)? = nil,
-        activationHint: String? = nil
+        activationHint: String? = nil,
+        onIconToggle: (() -> Void)? = nil,
+        iconToggleLabel: String? = nil
     ) {
         self.symbol = symbol
         self.title = title
@@ -43,6 +48,12 @@ struct StatusRow: View {
         self.trailing = trailing
         self.onActivate = onActivate
         self.activationHint = activationHint
+        self.onIconToggle = onIconToggle
+        self.iconToggleLabel = iconToggleLabel
+    }
+
+    var routing: RowTapRouting {
+        RowTapRouting(onActivate: onActivate, onIconToggle: onIconToggle)
     }
 
     var body: some View {
@@ -59,7 +70,14 @@ struct StatusRow: View {
 
     @ViewBuilder
     private var activationContent: some View {
-        if let onActivate {
+        if routing.hasSeparateBadge {
+            HStack(spacing: 11) {
+                badge
+                rowButton
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else if let onActivate {
             Group {
                 if let activationHint {
                     Button(action: onActivate) {
@@ -80,12 +98,51 @@ struct StatusRow: View {
         }
     }
 
+    /// Row region next to a separate badge button.
+    @ViewBuilder
+    private var rowButton: some View {
+        if onActivate != nil {
+            Group {
+                if let activationHint {
+                    Button(action: routing.tapRow) { restContent }
+                        .accessibilityHint(activationHint)
+                } else {
+                    Button(action: routing.tapRow) { restContent }
+                }
+            }
+            .buttonStyle(.plain)
+        } else {
+            restContent
+        }
+    }
+
+    private var badge: some View {
+        ControlIconBadge(
+            isActive: isIconActive,
+            onToggle: routing.hasSeparateBadge ? routing.tapBadge : nil,
+            accessibilityLabel: iconToggleLabel ?? title
+        ) {
+            Image(systemName: symbol)
+        }
+    }
+
     private var labelContent: some View {
         HStack(spacing: 11) {
-            ControlIconBadge(isActive: isIconActive) {
-                Image(systemName: symbol)
-            }
+            badge
+            restItems
+        }
+        .contentShape(Rectangle())
+    }
 
+    private var restContent: some View {
+        HStack(spacing: 11) {
+            restItems
+        }
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var restItems: some View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(.system(size: 13, weight: .semibold))
@@ -131,8 +188,6 @@ struct StatusRow: View {
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.tertiary)
             }
-        }
-        .contentShape(Rectangle())
     }
 
     private var accessorySymbol: String? {
