@@ -27,35 +27,14 @@ struct SettingsView: View {
                 Toggle(localized("Battery Percentage"), isOn: $showBatteryPercentageInMenuBar)
                 Toggle(localized("Enable animations"), isOn: $animationsEnabled)
 
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(localized("Icon Size"))
-                    Picker(localized("Icon Size"), selection: resolvedMenuBarIconScale) {
-                        Text(localized("Small")).tag(MenuBarIconSize.minimumScale)
-                        Text(localized("Default")).tag(MenuBarIconSize.defaultScale)
-                        Text(localized("Large")).tag(MenuBarIconSize.largeScale)
-                        Text(localized("Extra Large")).tag(MenuBarIconSize.extraLargeScale)
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityLabel(localized("Menu bar icon size"))
-                    HStack(spacing: 10) {
-                        Text(localized("Small"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Slider(
-                            value: resolvedMenuBarIconScale,
-                            in: MenuBarIconSize.minimumScale...MenuBarIconSize.maximumScale,
-                            step: MenuBarIconSize.step
-                        )
-                        .accessibilityLabel(localized("Menu bar icon size"))
-                        .accessibilityValue(localized("%d%%", Int((MenuBarIconSize.resolve(menuBarIconScale) * 100).rounded())))
-                        Text(localized("Large"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Text(localized("Choose a preset or fine-tune Status Ring to better match your menu bar."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                Picker(localized("Icon Size"), selection: nearestPresetIconScale) {
+                    Text(localized("Small")).tag(MenuBarIconSize.minimumScale)
+                    Text(localized("Default")).tag(MenuBarIconSize.defaultScale)
+                    Text(localized("Large")).tag(MenuBarIconSize.largeScale)
+                    Text(localized("Extra Large")).tag(MenuBarIconSize.extraLargeScale)
                 }
+                .pickerStyle(.menu)
+                .accessibilityLabel(localized("Menu bar icon size"))
             }
 
             Section(localized("General")) {
@@ -140,7 +119,8 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .scenePadding()
-        .frame(width: 420, height: settingsHeight)
+        .frame(width: 420)
+        .fixedSize(horizontal: false, vertical: true)
         .navigationTitle(localized("Status Ring Settings"))
         .onAppear {
             NSApp.activate(ignoringOtherApps: true)
@@ -156,14 +136,6 @@ struct SettingsView: View {
         }
     }
 
-    private var settingsHeight: CGFloat {
-        #if DEBUG
-        MarketingCaptureMode.isEnabled ? 360 : 850
-        #else
-        360
-        #endif
-    }
-
     private var adaptiveRingPriority: Binding<PerformancePreference> {
         Binding(
             get: { PerformancePreference(rawValue: adaptiveRingPriorityRaw) ?? .automatic },
@@ -171,9 +143,20 @@ struct SettingsView: View {
         )
     }
 
-    private var resolvedMenuBarIconScale: Binding<Double> {
+    /// Shows the nearest of the four presets; a stored non-preset value is only
+    /// replaced when the user picks a preset.
+    private var nearestPresetIconScale: Binding<Double> {
         Binding(
-            get: { MenuBarIconSize.resolve(menuBarIconScale) },
+            get: {
+                let value = MenuBarIconSize.resolve(menuBarIconScale)
+                let presets = [
+                    MenuBarIconSize.minimumScale,
+                    MenuBarIconSize.defaultScale,
+                    MenuBarIconSize.largeScale,
+                    MenuBarIconSize.extraLargeScale,
+                ]
+                return presets.min { abs($0 - value) < abs($1 - value) } ?? MenuBarIconSize.defaultScale
+            },
             set: { menuBarIconScale = MenuBarIconSize.resolve($0) }
         )
     }
