@@ -1,0 +1,153 @@
+# Click-only popover, icon toggles, Bluetooth, full output list, AirPods controls, settings fix
+
+Status Ring 2.2.0 → 2.3.0. Plan written 2026-12-08 from Jurek's feedback with a screenshot of the macOS Sound menu (Control Center) as the reference.
+
+## 1. Goal and done
+
+**User story:** As Jurek, I click the Status Ring glyph and get a popover that works like Control Center: the round icon of each row switches its function (Wi-Fi, Bluetooth, Low Power Mode), the output list holds every device the macOS Sound menu shows, my AirPods' listening mode and Conversation Awareness are set from there, and Settings fits its window.
+
+**Already done in the planning session (2026-12-08):** hover-open switched off (`defaults write com.jurek.statusring duoBar.openOnHover -bool false`, app restarted, read back `0`). The popover now opens on click only. The setting stays in Settings → General; no code change for this.
+
+**Decisions (Jurek, 2026-12-08):**
+- Low Power Mode is toggled through a macOS Shortcut (built-in action "Set Low Power Mode"), run by `/usr/bin/shortcuts run`. No privileged helper, no password prompt.
+- Bluetooth gets its own row: the icon toggles power; tapping the row opens a panel with paired devices and connect/disconnect, like Control Center.
+
+**Design decisions taken in planning (Jurek may veto; record any change here before building):**
+- D1 Icon = toggle, row = detail. `ControlIconBadge` becomes tappable where a toggle exists (Network → Wi-Fi power, Bluetooth → BT power, Battery → Low Power Mode). The rest of the row keeps its current action (detail panel / Battery Settings). The existing trailing Wi-Fi switch (`wifiPowerToggle`, `StatusPopoverView.swift:582`) is removed so there is one control per function. Active state = filled white badge, as today (`PopoverCardBackground.swift:53-64`).
+- D2 Shortcut name is fixed: `Status Ring Low Power Mode`, one Shortcut with "Set Low Power Mode" = **Toggle**. If the action has no Toggle option (CP0 check), use two Shortcuts `Status Ring Low Power On` / `... Off`. Missing Shortcut: the badge tap shows a one-line hint in the row ("Create the Shortcut 'Status Ring Low Power Mode'", README has the steps) instead of failing silently. State is read back from `ProcessInfo.isLowPowerModeEnabled` plus `NSProcessInfoPowerStateDidChange` (event, no polling).
+- D3 Bluetooth power via `IOBluetoothPreferenceSetControllerPowerState` / `IOBluetoothPreferenceGetControllerPowerState` (private symbols in IOBluetooth.framework, declared with `@_silgen_name`; the approach blueutil uses, MIT). State change is already observed (`BluetoothService.swift:14-24`).
+- D4 Bluetooth panel: `IOBluetoothDevice.pairedDevices()`, connected ones first, tap = `openConnection()` / `closeConnection()` on a background queue, `IOBluetoothDevice.register(forConnectNotifications:)` plus per-device disconnect notifications for updates (no timer). Footer "Bluetooth Settings…" opens the pane. Same layout as `AudioDevicePanelView` (`UI/AudioOutputRow.swift`).
+- D5 New `PopoverModule.bluetooth` case. `StoredOrder.read` appends new cases (`Models/PopoverLayout.swift:39-45`), so Jurek's saved order gets it at the end; no migration.
+- D6 Output list = everything the macOS Sound menu lists. Two gaps:
+  (a) CoreAudio devices that exist but are filtered out (candidates: aggregates "rekordbox Aggregate Device", "Multi-Output Device" with transport Unknown; filter chain `AudioOutputService.swift:284-294`). Fix the filter so every non-hidden device with output streams shows; keep `canBeDefaultOutput`.
+  (b) AirPlay targets (Krosta TV, Hauptschlafzimmer) are not CoreAudio devices until selected, so the current list cannot show them. CP0 spike decides between: (1) private `AVOutputDeviceDiscoverySession` / `AVOutputContext` (lists and selects AirPlay targets inline, like the Sound menu), (2) fallback: an "AirPlay…" row hosting `AVRoutePickerView` (public AVKit, opens the system picker). Prefer (1) if it works on this macOS without entitlements; otherwise (2) and write the reason here.
+- D7 AirPods controls, shown in the Audio Output panel under the AirPods entry when the current output is AirPods (as in the screenshot): Listening Mode (Off, Transparency, Adaptive, Noise Cancellation) and Conversation Awareness (Off/On). Only modes the device reports as supported are shown. CP0 spike decides the mechanism: private `IOBluetoothDevice` listening-mode selectors (prior art: NoiseBuddy by insidegui, BSD-2) or the AAP protocol over L2CAP (prior art: LibrePods, GPL-3: **ideas and protocol only, no code**, Status Ring is MIT). If neither works for Conversation Awareness on this macOS, ship Listening Mode only and record it here; if neither works at all, CP3 is BLOCKED and Jurek decides.
+- D8 Settings window: the Icon Size block (`App/SettingsView.swift:30-58`) shows a segmented picker **and** a slider for the same value, in a fixed 420 x 360 window (`:150-151`, `:171-177`) that scrolls. Remove the slider and its Small/Large labels (the four presets stay), and let the window size to its content (`.fixedSize(horizontal: false, vertical: true)` on the Form, or a height that fits all release sections). CP1 starts with a screenshot of the current window to confirm this is the bug Jurek means; if the screenshot shows something else, write it here first.
+- D9 Energy (STANDARD.md § 12): everything event-driven. Bluetooth device list subscribes only while its panel is open. AirPlay discovery runs only while the output panel is open (discovery sessions cost radio). No new timers.
+
+**Acceptance criteria:**
+- AC1 Network badge tap turns Wi-Fi off and on; `networksetup -getairportpower en0` reads back each state; no trailing switch remains in the row.
+- AC2 Bluetooth row exists (appended to the saved order); badge tap toggles power; `system_profiler SPBluetoothDataType | grep State` reads back each state.
+- AC3 Bluetooth row tap opens the device panel; AirPods listed; disconnect then connect them from the panel works (audio output follows in `system_profiler SPAudioDataType`).
+- AC4 Battery badge tap toggles Low Power Mode via the Shortcut; `pmset -g | grep lowpowermode` reads back 1 then 0; the row detail shows "Low Power Mode" when on. With the Shortcut renamed away, the tap shows the hint, nothing crashes.
+- AC5 Output panel lists every output from the Sound menu screenshot: MacBook Air Speakers, External Headphones (when plugged), BlackHole 2ch, Multi-Output Device, rekordbox Aggregate Device, AirPods, Krosta TV, Hauptschlafzimmer (AirPlay, when on the network); selecting each switches the default output (read back: `system_profiler SPAudioDataType` Default Output, or AirPlay route active).
+- AC6 With AirPods as output, the panel shows Listening Mode with the four modes and Conversation Awareness; choosing a mode changes it (confirmed audibly by Jurek or by read-back from the same API) and the checkmark follows changes made in the macOS Sound menu.
+- AC7 Settings window shows all sections without an inner scroll bar and without the slider; screenshot before and after.
+- AC8 Popover still opens on click only, closes on second click and on outside click (`HoverPopoverInteractionTests` stay green).
+- AC9 `./run-tests.sh` green (baseline 363 tests, 6 skipped), plus new unit tests for: badge tap routing (D1), module order append (D5), output filter (D6a, pure function on a fake device list), Low Power Shortcut command and missing-shortcut result (D2).
+
+## 2. Read first
+
+- `CLAUDE.md` (repo): traps, build without Xcode, `--no-install`, defaults domain.
+- `~/Projects/apps/app-standard/STANDARD.md` § 12 (energy) and `UPDATES.md` § Release flow.
+- `DuoBar/MenuBar/StatusPopoverView.swift:197-275` module switch; `:332-337` `PopoverDetail`; `:464` Wi-Fi panel wiring; `:582-595` `wifiPowerToggle`; `:648-740` `BatteryStatusRow`.
+- `DuoBar/UI/StatusRow.swift` (row with `onActivate`, badge inside `labelContent`).
+- `DuoBar/UI/PopoverCardBackground.swift:53-64` `ControlIconBadge`.
+- `DuoBar/UI/AudioOutputRow.swift` `AudioDevicePanelView`: copy for the Bluetooth panel and the base for AirPods + AirPlay sections.
+- `DuoBar/Services/AudioOutputService.swift:284-370` device filter and sort; `:516` AirPlay transport.
+- `DuoBar/Services/BluetoothService.swift`, `DuoBar/Models/SystemStatus.swift:317-322` `BluetoothStatus`, `DuoBar/Models/SystemStatusStore.swift:113-125, 220, 227-240` (store wiring, Wi-Fi power path to copy).
+- `DuoBar/Services/WiFiPowerController.swift` (coordinator pattern with read-back, copy for BT and Low Power).
+- `DuoBar/Services/BatteryService.swift` (where `isLowPowerModeEnabled` comes from).
+- `DuoBar/Models/PopoverLayout.swift` (module order).
+- `DuoBar/App/SettingsView.swift` (D8).
+- `research/prior-art.md` (append, do not replace).
+- No live customer system is touched.
+
+## 3. Tasks
+
+CP0 (lead + research agents, no app code)
+- T0.1 Toolchain baseline (lead): run every command of the Verification toolchain table on unchanged code, output into Progress.
+- T0.2 Prior art (agent A, parallel): with REA and source reading, study NoiseBuddy, LibrePods, blueutil, SoundSource/Control Center behavior for AirPods modes, AirPlay listing, Bluetooth power. Append a section "Control Center parity" to `research/prior-art.md` (feature matrix, mechanism per feature, license per reusable code). Writes the file after the first solid finding, then appends.
+- T0.3 Spike AirPods (agent B, parallel): a throwaway Swift script in `plans/reports/spike-airpods/` that reads and sets the listening mode and Conversation Awareness on the connected AirPods Pro. Report which mechanism works on this macOS (`sw_vers`). Jurek must have the AirPods connected; ask him before running.
+- T0.4 Spike AirPlay (agent C, parallel): script in `plans/reports/spike-airplay/` that lists AirPlay targets via `AVOutputDeviceDiscoverySession` and selects one, then back. Report works / fails with error.
+- T0.5 Spike Low Power (lead, needs Jurek): check whether "Set Low Power Mode" offers Toggle; Jurek creates the Shortcut per D2; `shortcuts run "Status Ring Low Power Mode"` toggles, `pmset -g` reads back.
+- Lead writes the spike outcomes into D2/D6/D7 before CP1.
+
+CP1 (parallel, file-disjoint)
+- T1.1 Settings (agent): `App/SettingsView.swift` only. Screenshot before (`screencapture -l <windowID>`), apply D8, screenshot after. Proof AC7.
+- T1.2 Output filter (agent): `Services/AudioOutputService.swift` only (and a new test file). Extract the filter into a pure function, fix D6a, unit test. Proof AC5 for CoreAudio devices.
+- T1.3 Badge as button (agent): `UI/PopoverCardBackground.swift`, `UI/StatusRow.swift`. Add optional `onToggle` + accessibility label to the badge; `StatusRow` gets `onIconToggle`. Pure UI, no wiring.
+
+CP2 (after CP1; T2.1 and T2.2 parallel, T2.3 waits for both because it owns the shared view)
+- T2.1 Bluetooth service (agent): `Services/BluetoothService.swift`, new `Services/BluetoothPowerController.swift`, `Models/SystemStatus.swift` (add `connectedDevices` summary), tests. Power set with read-back (copy `WiFiPowerControlCoordinator`), paired device list, connect/disconnect, notifications.
+- T2.2 Low Power service (agent): new `Services/LowPowerModeController.swift`, `Services/BatteryService.swift` (state event), tests (command built, missing-shortcut result from `shortcuts list`).
+- T2.3 Wiring (agent): `Models/SystemStatusStore.swift`, `Models/PopoverLayout.swift`, `MenuBar/StatusPopoverView.swift`, new `UI/BluetoothPanelView.swift`. Badge toggles per D1, Bluetooth module + panel, remove trailing Wi-Fi switch. Proof AC1-AC4, AC8.
+
+CP3 (after CP2)
+- T3.1 AirPlay (agent): `Services/AudioOutputService.swift` or new `Services/AirPlayRouteService.swift` per the CP0 outcome, `UI/AudioOutputRow.swift`. Proof AC5 AirPlay part.
+- T3.2 AirPods (agent, waits for T3.1 since both edit `UI/AudioOutputRow.swift`): new `Services/AirPodsControlService.swift`, section in `UI/AudioOutputRow.swift`. Proof AC6.
+
+CP4 (lead)
+- Version 2.3.0 in `VERSION`, README (new features, Shortcut setup steps, energy notes D9, private API note), CLAUDE.md file map and traps, `./build-local.sh` (installs), live walk-through of AC1-AC8, `python3 ~/Projects/apps/app-standard/check.py status-ring`, commit, push, `gh release create v2.3.0`.
+
+## 4. Checkpoints
+
+- CP0 Toolchain green, prior art written, three spikes decided, decisions D2/D6/D7 final. Check: Progress holds outputs; `research/prior-art.md` has the new section.
+- CP1 Settings fixed, full CoreAudio output list, tappable badge component. Check: run-tests green, `./build-local.sh --no-install`, before/after settings PNG, output panel PNG.
+- CP2 Wi-Fi, Bluetooth, Low Power toggles and Bluetooth panel live. Check: AC1-AC4, AC8 with read-back commands; run-tests green.
+- CP3 AirPlay targets and AirPods controls. Check: AC5, AC6 live with Jurek's AirPods and the TV/HomePod on the network.
+- CP4 Release. Check: installed app used through the menu bar glyph like a user, AC1-AC9, check.py PASS, release visible on GitHub.
+
+One checkpoint at a time: run the check, commit, write result and evidence into Progress, then start the next.
+
+## 5. How to run it
+
+- Read the whole plan first. You are the lead: you write no code except lead-only tasks (T0.1, T0.5, CP4).
+- Per checkpoint, hand parallel tasks to subagents with `model: "sonnet"`; two agents in this repo at once get `isolation: "worktree"`. No fixed cap; scale back if runs die on limits.
+- Each brief: task, its files and only those, the bar (its AC and test), output path `plans/reports/<task>.md` written after the first solid finding, report PASS / ISSUES / BLOCKED with evidence. Agents run no git and do not install the app (`--no-install` only).
+- Only the lead runs checks, commits (no Claude attribution line) and updates Progress.
+- Unplanned finding: write it into this plan before anyone builds it.
+- Live steps needing Jurek (AirPods connected, Shortcut creation, audible check): ask in one message, batch them.
+- Heavy processes: `swiftc` builds and the XCTest run are heavy; check `memory_pressure | tail -1` before each, one build at a time.
+- Do not stop for context. After a compaction, re-read Progress before the next step.
+- Last step: commit and push, release v2.3.0.
+
+## 6. Proof
+
+### Verification toolchain
+
+| Tool | Command | Binary |
+|---|---|---|
+| Unit tests | `./run-tests.sh` | `/Applications/Xcode.app` xcodebuild (set by script) |
+| Build, no install | `./build-local.sh --no-install` | `swiftc`, 26.x SDK |
+| Build + install | `./build-local.sh` | same, then restarts `/Applications/StatusRing.app` |
+| Window screenshot | `screencapture -l <id> out.png` (id via `osascript`/`GetWindowID` or `screencapture -w` interactive) | `/usr/sbin/screencapture` |
+| Shortcuts | `shortcuts list`, `shortcuts run "<name>"` | `/usr/bin/shortcuts` |
+| Read-backs | `networksetup -getairportpower en0`, `pmset -g`, `system_profiler SPBluetoothDataType SPAudioDataType`, `defaults read com.jurek.statusring` | system |
+| App standard | `python3 ~/Projects/apps/app-standard/check.py status-ring` | python3 |
+| REA | MCP `rea` | connected in this account |
+
+No browser check applies (native Mac app). The live check is the installed app used through the menu bar glyph, with screenshots of each panel in `plans/reports/`.
+
+### Red tests (make the change, see it fail, undo with the exact reverse edit)
+
+- D5: drop `case bluetooth` from `allCases` order handling → order-append test fails.
+- D6a: re-add the dropped filter predicate → filter test fails on the aggregate fixture.
+- D1: route the Network badge tap to `showDetail(.network)` → badge routing test fails.
+- D2: misspell the Shortcut name constant → command test fails.
+
+Before each commit read the actual changed files, never an agent's summary. A check that could not run is "unverified" and blocks done.
+
+## 7. Progress
+
+(empty)
+
+## Review findings
+
+Sonnet review 2026-12-08, full report `plans/reports/plan-review-2026-12-08.md`. Cited line numbers checked out. Every finding below is binding and overrides the sections above where they differ.
+
+- R1 `wifiPowerToggle` also feeds the Wi-Fi panel (`StatusPopoverView.swift:466`, `UI/NearbyWiFiView.swift:6,64`, lead-verified). D1 removes only the trailing switch in the Network row; the Wi-Fi panel keeps its switch. Without the trailing view, `stateText` shows again (`StatusRow.swift` ~125): recheck widths in `PopoverRenderTests.swift:95-107`.
+- R2 The badge sits inside the row's Button (`StatusRow.swift:60-86`). T1.3 restructures the row into sibling buttons (badge button, label button); no nested Buttons. Test a tap target per region.
+- R3 Battery is `Button { BatteryStatusRow }` with its own badge (`StatusPopoverView.swift:224`, `:648`), not a StatusRow. T1.3 also owns `BatteryStatusRow`: add `onToggle` and `isIconActive` (Low Power on). Since BatteryStatusRow lives in `StatusPopoverView.swift`, move it to new `UI/BatteryStatusRow.swift` in T1.3 so T2.3 keeps sole ownership of StatusPopoverView. New params get defaults (inits in `PopoverRenderTests.swift:8-41`, `BatteryTimeEstimateTests.swift:57`).
+- R4 `.bluetooth` detail must be added to every switch in StatusPopoverView: `module(for:)`, `cardTitle`, `panelTitle`, `detailPanel` (~`:359-380`, `:459`) and `module(_:)` (`:198-270`). Titles must match for the flying-title animation (`UI/DetailTitleFlight.swift`).
+- R5 `BluetoothStatus(isAvailable:isPoweredOn:)` is called in `Models/DebugStatusScenario.swift:158-165`, `DuoBarTests/DuoGlyphStateTests.swift:335`, `DuoBarTests/StatusEventDetectorTests.swift:29`. New `connectedDevices` gets a default value. `DebugStatusScenario.swift` joins T2.1's file list. New set-power and low-power calls respect the debug overrides (`SystemStatusStore.swift:34,115,227`). Fix the `connectedDevices` type in T2.1 first; T2.3 builds on it (sequential, as planned).
+- R6 `BatteryService.swift:70-77` already observes `NSProcessInfoPowerStateDidChange` (lead-verified). T2.2 does not touch BatteryService.swift.
+- R7 `shortcuts run` is slow and async; the synchronous read-back pattern of `WiFiPowerController.swift:52-78` does not fit. T2.2: run the Shortcut off main via `Process`, finish on the power-state notification or a 10 s timeout (no polling), badge shows a pending state meanwhile.
+- R8 `DuoBarTests/LocalizationTests.swift` checks a `requiredKeys` list across 6 lprojs. Every new string goes into every `Localizable.strings` and into that list (part of AC9). Owner: the task that adds the string; T2.3 collects them at the end of CP2 to avoid clashes.
+- R9 D3/D4 rely on private `IOBluetoothPreferenceSetControllerPowerState` and on `pairedDevices`/`openConnection` on Darwin 27.2. New CP0 spike T0.6: run them from a build signed like the installed app (TCC Bluetooth grant; check entitlements file). Fallback if power set fails: badge opens Bluetooth Settings; record it in D3.
+- R10 D6a cause is a guess. New CP0 step T0.7: dump every CoreAudio device with each predicate result (output streams, hidden, canBeDefault, alive, transport) into `plans/reports/coreaudio-dump.md` before T1.2. T1.2's test must keep MasterTapEngine's private aggregate (`MasterTapEngine.swift:95-101`) excluded.
+- R11 A selected AirPlay target turns into a CoreAudio `.airPlay` device: dedupe it against the discovered list. `onSelect` is sync, AirPlay selection is async: give the panel a pending state. `AudioDeviceStatus` gets a route/source field with a default (many test inits). T3.1 file list adds `Models/SystemStatus.swift` and `MenuBar/StatusPopoverView.swift` (output panel wiring ~`:470-480`); T3.2 waits for T3.1 (both already sequential).
+- R12 The popover closes when another window becomes key (`MenuBarController.swift` ~`:161-174`, `:453`). `AVRoutePickerView`, Bluetooth/Shortcuts permission prompts and AirPlay sessions can dismiss it. AC8 adds manual checks for each; T0.4 also runs discovery from the signed local build, not only a script.
+- R13 AC6 "checkmark follows Sound-menu changes" needs an event source. Make it conditional on the T0.3 spike: if the mechanism has change events, use them; otherwise read on panel open only (no timer, D9) and say so in the README. Run the spike with audio playing (AAP may contend with bluetoothd).
+- R14 The D5 red test as written cannot run (`allCases` is synthesized). Replace it with: a test that stores an order without `bluetooth` and asserts it is appended; red change = filter `.bluetooth` out of `StoredOrder.read`'s append loop. AC9 names the new test files.
+- R15 Worktree merges: the lead merges agent worktrees in task order (T1.1, T1.2, T1.3, then T2.1, T2.2, T2.3, ...) and runs `./run-tests.sh` after each checkpoint's merges, one heavy build at a time. The Xcode project uses synchronized folder groups (4 `PBXFileSystemSynchronizedRootGroup`, lead-verified), so new files need no pbxproj edit; T0.1 confirms with a trivial file. Deployment target is 13.0 (`project.pbxproj:252`): new APIs need `#available` guards.
