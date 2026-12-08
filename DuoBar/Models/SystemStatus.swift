@@ -317,6 +317,8 @@ struct AudioStatus: Equatable, Sendable {
 struct BluetoothStatus: Equatable, Sendable {
     var isAvailable: Bool
     var isPoweredOn: Bool
+    /// Filled by the store while the Bluetooth panel is open (event-driven, see BluetoothDeviceService).
+    var connectedDevices: [BluetoothDeviceSummary] = []
 
     static let unavailable = BluetoothStatus(isAvailable: false, isPoweredOn: false)
 }
