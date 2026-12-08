@@ -123,8 +123,20 @@ final class AdaptiveRingMonitor: ObservableObject {
         let nextBrightness = actualBrightness
         #endif
 
+        // Battery first: every @Published write fires objectWillChange and re-renders the menu bar
+        // item, so publish only real changes. The raw snapshot (new timestamp every tick) is read
+        // only by the debug diagnostics view.
+        // The decision carries durations that grow every tick; the menu bar reads only its metric
+        // and severity (the ring value arrives through `state`), so release builds publish on those.
+        #if DEBUG
         performanceSnapshot = nextPerformance
         performanceDecision = nextDecision
+        #else
+        if performanceDecision.activeMetric != nextDecision.activeMetric
+            || performanceDecision.severity != nextDecision.severity {
+            performanceDecision = nextDecision
+        }
+        #endif
         #if DEBUG
         debugCandidates = performanceEngine.candidates(for: nextPerformance)
         debugCandidateDurations = Dictionary(uniqueKeysWithValues: debugCandidates.map { ($0.metric, performanceEngine.candidateDuration(for: $0.metric, at: timestamp)) })
