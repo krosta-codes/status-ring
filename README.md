@@ -113,7 +113,7 @@ Needs Xcode in `/Applications` (the build itself does not). The script sets `DEV
 
 ## Credits
 
-Status Ring is a fork of [DuoBar](https://github.com/Mikeli7666/DuoBar) by Mike Li and contributors, released under the MIT License. Their copyright notice is kept in [LICENSE](LICENSE). All the hard Core Audio, IOKit and CoreWLAN work is theirs; the ring tweaks, system stats and the no-Xcode build are mine.
+Status Ring is a fork of [DuoBar](https://github.com/Mikeli7666/DuoBar) by Mike Li and contributors, released under the MIT License. Their copyright notice is kept in [LICENSE](LICENSE) and [NOTICE](NOTICE). The names "Status Ring" and "Krosta" are covered by [TRADEMARK.md](TRADEMARK.md), not by the MIT License. All the hard Core Audio, IOKit and CoreWLAN work is theirs; the ring tweaks, system stats and the no-Xcode build are mine.
 
 ---
 
