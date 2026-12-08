@@ -157,3 +157,12 @@
 "Set by All apps" = "Set by All apps";
 "(not connected)" = "(not connected)";
 "Set up the Low Power toggle: see README" = "Set up the Low Power toggle: see README";
+"On" = "On";
+"Bluetooth is off" = "Bluetooth is off";
+"No paired devices" = "No paired devices";
+"Unable to Connect" = "Unable to Connect";
+"Unable to change Bluetooth power" = "Unable to change Bluetooth power";
+"Bluetooth control unavailable" = "Bluetooth control unavailable";
+"Bluetooth power" = "Bluetooth power";
+"Browse Bluetooth devices" = "Browse Bluetooth devices";
+"Unable to change Low Power Mode" = "Unable to change Low Power Mode";

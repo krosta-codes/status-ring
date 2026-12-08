@@ -198,6 +198,7 @@ struct StatusPopoverView: View {
     private func module(_ module: PopoverModule) -> some View {
         switch module {
         case .network:
+            let actions = networkRowActions
             StatusRow(
                 symbol: networkSymbol,
                 title: localized("Network"),
@@ -207,9 +208,10 @@ struct StatusPopoverView: View {
                 tint: .primary,
                 isIconActive: statusStore.status.network.isConnected,
                 accessory: .disclosure,
-                trailing: wifiPowerToggle,
-                onActivate: { showDetail(.network) },
-                activationHint: localized("Browse nearby Wi-Fi networks")
+                onActivate: actions.onActivate,
+                activationHint: localized("Browse nearby Wi-Fi networks"),
+                onIconToggle: actions.onIconToggle,
+                iconToggleLabel: localized("Wi-Fi power")
             )
         case .volume:
             VolumeStatusRow(
@@ -221,15 +223,17 @@ struct StatusPopoverView: View {
                 onShowApps: canShowAppVolume ? { showDetail(.apps) } : nil
             )
         case .battery:
-            Button(action: openBatterySettings) {
-                BatteryStatusRow(
-                    battery: statusStore.status.battery,
-                    showPercentage: showBatteryPercentage,
-                    showsDisclosure: true,
-                    timeEstimate: statusStore.batteryTimeEstimate
-                )
-            }
-            .buttonStyle(.plain)
+            BatteryStatusRow(
+                battery: statusStore.status.battery,
+                showPercentage: showBatteryPercentage,
+                showsDisclosure: true,
+                timeEstimate: statusStore.batteryTimeEstimate,
+                onToggle: { statusStore.toggleLowPowerMode() },
+                isIconActive: statusStore.status.battery.isLowPowerModeEnabled,
+                onActivate: openBatterySettings,
+                isTogglePending: statusStore.lowPowerPending,
+                hintText: statusStore.lowPowerHint
+            )
             .frame(maxWidth: .infinity)
             .accessibilityHint(localized("Open Battery Settings"))
         case .systemStats:
@@ -259,6 +263,22 @@ struct StatusPopoverView: View {
                 accessory: .disclosure,
                 onActivate: { showDetail(.output) },
                 activationHint: localized("Select audio output")
+            )
+        case .bluetooth:
+            let bluetooth = statusStore.status.bluetooth
+            StatusRow(
+                symbol: "dot.radiowaves.left.and.right",
+                title: localized("Bluetooth"),
+                detail: bluetoothDetail,
+                stateText: bluetoothState,
+                tint: .primary,
+                isIconActive: bluetooth.isAvailable && bluetooth.isPoweredOn,
+                accessory: .disclosure,
+                onActivate: { showDetail(.bluetooth) },
+                activationHint: localized("Browse Bluetooth devices"),
+                onIconToggle: bluetooth.isAvailable ? { statusStore.toggleBluetoothPower() } : nil,
+                iconToggleLabel: localized("Bluetooth power"),
+                isIconPending: statusStore.bluetoothPowerPending
             )
         case .audioInput:
             StatusRow(
@@ -334,6 +354,7 @@ struct StatusPopoverView: View {
         case output
         case input
         case apps
+        case bluetooth
     }
 
     /// App Volume needs process taps (macOS 14.2+) and a live store.
@@ -362,6 +383,7 @@ struct StatusPopoverView: View {
         case .output: return .audioOutput
         case .input: return .audioInput
         case .apps: return .volume
+        case .bluetooth: return .bluetooth
         }
     }
 
@@ -371,6 +393,7 @@ struct StatusPopoverView: View {
         case .output: return localized("Audio Output")
         case .input: return localized("Audio Input")
         case .apps: return localized("Volume")
+        case .bluetooth: return localized("Bluetooth")
         }
     }
 
@@ -380,6 +403,7 @@ struct StatusPopoverView: View {
         case .output: return localized("Audio Output")
         case .input: return localized("Audio Input")
         case .apps: return localized("App Volume")
+        case .bluetooth: return localized("Bluetooth")
         }
     }
 
@@ -495,6 +519,19 @@ struct StatusPopoverView: View {
             if #available(macOS 14.2, *), let store = appAudioStore as? AppAudioStore {
                 AppVolumePanelView(store: store, onBack: { showDetail(nil) })
             }
+        case .bluetooth:
+            BluetoothPanelView(
+                isAvailable: statusStore.status.bluetooth.isAvailable,
+                isPoweredOn: statusStore.status.bluetooth.isPoweredOn,
+                devices: statusStore.bluetoothDevices,
+                pendingAddresses: statusStore.bluetoothDevicePending,
+                errorText: statusStore.bluetoothError,
+                onToggleDevice: { statusStore.toggleBluetoothDevice($0) },
+                onAppear: { statusStore.startBluetoothPanel() },
+                onDisappear: { statusStore.stopBluetoothPanel() },
+                onBack: { showDetail(nil) },
+                onOpenSettings: openBluetoothSettings
+            )
         }
     }
 
@@ -514,6 +551,11 @@ struct StatusPopoverView: View {
 
     private func openBatterySettings() {
         _ = SystemSettingsOpener.open(.battery)
+        onClose()
+    }
+
+    private func openBluetoothSettings() {
+        _ = SystemSettingsOpener.open(.bluetooth)
         onClose()
     }
 
@@ -577,6 +619,29 @@ struct StatusPopoverView: View {
         case .other: return localized("Connected")
         case .none: return localized("Offline")
         }
+    }
+
+    private var networkRowActions: NetworkRowActions {
+        NetworkRowActions(
+            wifiPowerState: statusStore.status.network.isWiFiPoweredOn,
+            setWiFiPower: { statusStore.setWiFiPower($0) },
+            showDetail: { showDetail(.network) }
+        )
+    }
+
+    private var bluetoothState: String {
+        let bluetooth = statusStore.status.bluetooth
+        guard bluetooth.isAvailable else { return localized("Unavailable") }
+        return bluetooth.isPoweredOn ? localized("On") : localized("Off")
+    }
+
+    private var bluetoothDetail: String {
+        let bluetooth = statusStore.status.bluetooth
+        if let error = statusStore.bluetoothError { return error }
+        guard bluetooth.isAvailable else { return localized("Unavailable") }
+        guard bluetooth.isPoweredOn else { return localized("Off") }
+        let names = bluetooth.connectedDevices.map(\.name)
+        return names.isEmpty ? localized("On") : names.joined(separator: ", ")
     }
 
     private var wifiPowerToggle: AnyView? {

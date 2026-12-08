@@ -24,13 +24,18 @@ struct BatteryStatusRow: View {
     /// Row action next to the badge button (Battery Settings). Only used when
     /// `onToggle` is set; otherwise the caller wraps the whole row in a Button.
     var onActivate: (() -> Void)? = nil
+    /// Low Power toggle running (spinner on the badge).
+    var isTogglePending = false
+    /// One-line hint that replaces the detail text (for example the setup hint).
+    var hintText: String? = nil
 
     var body: some View {
         HStack(spacing: 11) {
             ControlIconBadge(
                 isActive: isIconActive,
                 onToggle: onToggle,
-                accessibilityLabel: onToggle == nil ? nil : localized("Low Power Mode")
+                accessibilityLabel: onToggle == nil ? nil : localized("Low Power Mode"),
+                isPending: isTogglePending
             ) {
                 Image(systemName: symbol)
             }
@@ -64,12 +69,12 @@ struct BatteryStatusRow: View {
                 }
             }
             HStack(spacing: 6) {
-                Text(detail)
+                Text(hintText ?? detail)
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
-                if let secondaryDetail {
+                if hintText == nil, let secondaryDetail {
                     Spacer(minLength: 0)
                     Text(secondaryDetail)
                         .font(.system(size: 10.5, weight: .medium, design: .rounded))
@@ -95,10 +100,10 @@ struct BatteryStatusRow: View {
 
     var detail: String {
         guard battery.isAvailable else { return localized("No internal battery") }
+        if battery.isLowPowerModeEnabled { return localized("Low Power Mode") }
         if battery.isFullyCharged { return localized("Fully charged") }
         if battery.isCharging { return localized("Charging") }
         if battery.isPluggedIn { return localized("Charging On Hold") }
-        if battery.isLowPowerModeEnabled { return localized("Low Power Mode") }
         return localized("Using battery power")
     }
 

@@ -10,6 +10,14 @@ final class SystemStatusStore: ObservableObject {
     @Published private(set) var networkSpeed: NetworkSpeed?
     @Published private(set) var systemStats: SystemStats?
     @Published private(set) var batteryTimeEstimate: BatteryTimeEstimate = .unavailable
+    @Published private(set) var bluetoothPowerPending = false
+    @Published private(set) var bluetoothError: String?
+    /// Paired devices, connected first. Filled on popover open and while the Bluetooth panel is open.
+    @Published private(set) var bluetoothDevices: [BluetoothDeviceSummary] = []
+    @Published private(set) var bluetoothDevicePending: Set<String> = []
+    @Published private(set) var lowPowerPending = false
+    /// Hint line for the Battery row; cleared on the next popover open (`refresh`).
+    @Published private(set) var lowPowerHint: String?
 
     let priorityController = StatusPriorityController()
     let deviceContext: DeviceContext
@@ -23,6 +31,14 @@ final class SystemStatusStore: ObservableObject {
     private var latestAudio: AudioStatus?
     private let volumeKeyInterceptor = VolumeKeyInterceptor()
     private let bluetoothService: BluetoothService
+    private let bluetoothDeviceService = BluetoothDeviceService()
+    private let bluetoothPowerCoordinator = BluetoothPowerControlCoordinator(
+        controller: IOBluetoothPreferencePowerController()
+    )
+    private let lowPowerController = LowPowerModeController()
+    /// Pending flags never stay stuck (R12: a TCC prompt can swallow the outcome).
+    private static let pendingWatchdog: UInt64 = 15_000_000_000
+    private var bluetoothPowerToken = 0
     private let networkSpeedService = NetworkSpeedService()
     private let systemStatsService = SystemStatsService()
     private var batteryTimeTimer: Timer?
@@ -114,7 +130,11 @@ final class SystemStatusStore: ObservableObject {
             #if DEBUG
             guard self?.debugBluetoothOverride == nil else { return }
             #endif
-            self?.mutate { $0.bluetooth = value }
+            guard let self else { return }
+            var next = value
+            next.connectedDevices = value.isPoweredOn ? self.status.bluetooth.connectedDevices : []
+            self.mutate { $0.bluetooth = next }
+            if !value.isPoweredOn { self.bluetoothDevices = [] }
         }
 
         if startServices {
@@ -218,6 +238,8 @@ final class SystemStatusStore: ObservableObject {
         networkService.refresh()
         audioOutputService.refresh()
         bluetoothService.refresh()
+        lowPowerHint = nil
+        refreshBluetoothDevices()
     }
 
     func requestWiFiSSIDAccess(trigger: LocationRequestTrigger) {
@@ -240,6 +262,140 @@ final class SystemStatusStore: ObservableObject {
             #endif
         case .unavailable:
             wifiPowerControlError = localized("Wi-Fi control unavailable")
+        }
+    }
+
+    // MARK: Bluetooth
+
+    private var isBluetoothDebugOverridden: Bool {
+        #if DEBUG
+        return debugBluetoothOverride != nil
+        #else
+        return false
+        #endif
+    }
+
+    /// Badge tap: power on or off. IOBluetooth runs off main (it can block on the TCC prompt).
+    func toggleBluetoothPower() {
+        guard status.bluetooth.isAvailable, !bluetoothPowerPending else { return }
+        let target = !status.bluetooth.isPoweredOn
+        #if DEBUG
+        if var override = debugBluetoothOverride {
+            override.isPoweredOn = target
+            debugBluetoothOverride = override
+            mutate { $0.bluetooth = override }
+            return
+        }
+        #endif
+        bluetoothError = nil
+        bluetoothPowerPending = true
+        bluetoothPowerToken += 1
+        let token = bluetoothPowerToken
+        let coordinator = bluetoothPowerCoordinator
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let result = coordinator.setPower(target)
+            await self?.finishBluetoothPower(result, token: token)
+        }
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.pendingWatchdog)
+            self?.finishBluetoothPower(nil, token: token)
+        }
+    }
+
+    private func finishBluetoothPower(_ result: BluetoothPowerControlResult?, token: Int) {
+        guard token == bluetoothPowerToken, bluetoothPowerPending else { return }
+        bluetoothPowerPending = false
+        switch result {
+        case .success, nil:
+            bluetoothError = nil
+        case .failure:
+            bluetoothError = localized("Unable to change Bluetooth power")
+        case .unavailable:
+            bluetoothError = localized("Bluetooth control unavailable")
+        }
+        bluetoothService.refresh()
+        refreshBluetoothDevices()
+    }
+
+    /// Re-reads the paired devices off main. Skipped while Bluetooth is off or a debug override is set.
+    func refreshBluetoothDevices() {
+        guard !isBluetoothDebugOverridden else { return }
+        guard status.bluetooth.isAvailable, status.bluetooth.isPoweredOn else {
+            bluetoothDevices = []
+            mutate { $0.bluetooth.connectedDevices = [] }
+            return
+        }
+        bluetoothDeviceService.listDevices { [weak self] devices in
+            guard let self, self.status.bluetooth.isPoweredOn else { return }
+            self.bluetoothDevices = devices
+            let connected = devices.filter(\.isConnected)
+            self.mutate { $0.bluetooth.connectedDevices = connected }
+        }
+    }
+
+    /// Panel opened: observe connect and disconnect events until `stopBluetoothPanel` (D9).
+    func startBluetoothPanel() {
+        guard !isBluetoothDebugOverridden else { return }
+        bluetoothDeviceService.start { [weak self] in
+            MainActor.assumeIsolated { self?.refreshBluetoothDevices() }
+        }
+        refreshBluetoothDevices()
+    }
+
+    func stopBluetoothPanel() {
+        bluetoothDeviceService.stop()
+    }
+
+    /// Row tap in the panel: connect a disconnected device, disconnect a connected one.
+    func toggleBluetoothDevice(_ device: BluetoothDeviceSummary) {
+        guard !bluetoothDevicePending.contains(device.address), !isBluetoothDebugOverridden else { return }
+        bluetoothError = nil
+        bluetoothDevicePending.insert(device.address)
+        let address = device.address
+        let finish: @MainActor (Bool?) -> Void = { [weak self] ok in
+            guard let self, self.bluetoothDevicePending.contains(address) else { return }
+            self.bluetoothDevicePending.remove(address)
+            if ok == false { self.bluetoothError = localized("Unable to Connect") }
+            self.refreshBluetoothDevices()
+        }
+        if device.isConnected {
+            bluetoothDeviceService.disconnect(address: address, completion: finish)
+        } else {
+            bluetoothDeviceService.connect(address: address, completion: finish)
+        }
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.pendingWatchdog)
+            if self?.bluetoothDevicePending.contains(address) == true { finish(nil) }
+        }
+    }
+
+    // MARK: Low Power Mode
+
+    /// Badge tap on the Battery row. The result arrives through the power-state notification
+    /// (BatteryService), the controller's own timeout ends the pending state otherwise.
+    func toggleLowPowerMode() {
+        guard !lowPowerPending else { return }
+        #if DEBUG
+        if var battery = debugBatteryOverride {
+            battery.isLowPowerModeEnabled.toggle()
+            debugBatteryOverride = battery
+            acceptBatteryStatus(battery)
+            return
+        }
+        #endif
+        lowPowerHint = nil
+        lowPowerPending = true
+        lowPowerController.toggle { [weak self] outcome in
+            guard let self else { return }
+            self.lowPowerPending = false
+            switch outcome {
+            case .confirmed:
+                break
+            case .needsSetup:
+                self.lowPowerHint = localized("Set up the Low Power toggle: see README")
+            case .timeout, .failure:
+                self.lowPowerHint = localized("Unable to change Low Power Mode")
+            }
         }
     }
 

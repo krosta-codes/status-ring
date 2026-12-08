@@ -157,3 +157,12 @@
 "Set by All apps" = "由「所有 App」設定";
 "(not connected)" = "（未連線）";
 "Set up the Low Power toggle: see README" = "設定低電力模式開關：見 README";
+"On" = "開";
+"Bluetooth is off" = "藍牙已關閉";
+"No paired devices" = "沒有已配對的裝置";
+"Unable to Connect" = "無法連接";
+"Unable to change Bluetooth power" = "無法更改藍牙電源";
+"Bluetooth control unavailable" = "無法控制藍牙";
+"Bluetooth power" = "藍牙電源";
+"Browse Bluetooth devices" = "瀏覽藍牙裝置";
+"Unable to change Low Power Mode" = "無法更改低耗電模式";

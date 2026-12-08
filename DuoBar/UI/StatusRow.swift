@@ -21,6 +21,8 @@ struct StatusRow: View {
     /// Badge becomes its own button (sibling of the row button, never nested).
     var onIconToggle: (() -> Void)?
     var iconToggleLabel: String?
+    /// The badge toggle is running (spinner on the badge).
+    var isIconPending = false
 
     init(
         symbol: String,
@@ -35,7 +37,8 @@ struct StatusRow: View {
         onActivate: (() -> Void)? = nil,
         activationHint: String? = nil,
         onIconToggle: (() -> Void)? = nil,
-        iconToggleLabel: String? = nil
+        iconToggleLabel: String? = nil,
+        isIconPending: Bool = false
     ) {
         self.symbol = symbol
         self.title = title
@@ -50,6 +53,7 @@ struct StatusRow: View {
         self.activationHint = activationHint
         self.onIconToggle = onIconToggle
         self.iconToggleLabel = iconToggleLabel
+        self.isIconPending = isIconPending
     }
 
     var routing: RowTapRouting {
@@ -120,7 +124,8 @@ struct StatusRow: View {
         ControlIconBadge(
             isActive: isIconActive,
             onToggle: routing.hasSeparateBadge ? routing.tapBadge : nil,
-            accessibilityLabel: iconToggleLabel ?? title
+            accessibilityLabel: iconToggleLabel ?? title,
+            isPending: isIconPending
         ) {
             Image(systemName: symbol)
         }

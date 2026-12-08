@@ -122,3 +122,12 @@
 "Set by All apps" = "ตั้งค่าโดย “ทุกแอป”";
 "(not connected)" = "(ไม่ได้เชื่อมต่อ)";
 "Set up the Low Power toggle: see README" = "ตั้งค่าตัวสลับโหมดประหยัดพลังงาน: ดู README";
+"On" = "เปิด";
+"Bluetooth is off" = "Bluetooth ปิดอยู่";
+"No paired devices" = "ไม่มีอุปกรณ์ที่จับคู่";
+"Unable to Connect" = "เชื่อมต่อไม่ได้";
+"Unable to change Bluetooth power" = "เปลี่ยนสถานะ Bluetooth ไม่ได้";
+"Bluetooth control unavailable" = "ควบคุม Bluetooth ไม่ได้";
+"Bluetooth power" = "เปิดปิด Bluetooth";
+"Browse Bluetooth devices" = "ดูอุปกรณ์ Bluetooth";
+"Unable to change Low Power Mode" = "เปลี่ยนโหมดประหยัดพลังงานไม่ได้";

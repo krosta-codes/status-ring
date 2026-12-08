@@ -8,6 +8,7 @@ enum PopoverModule: String, CaseIterable, Hashable {
     case systemStats
     case audioOutput
     case audioInput
+    case bluetooth
 
     static func storedOrder() -> [PopoverModule] {
         StoredOrder.read(PreferenceKeys.moduleOrder)
@@ -31,6 +32,21 @@ enum SystemStatTile: String, CaseIterable, Hashable {
     static func storeOrder(_ order: [SystemStatTile]) {
         StoredOrder.write(order, to: PreferenceKeys.statTileOrder)
     }
+}
+
+/// What the two tap regions of the Network row do: the badge switches Wi-Fi power,
+/// the rest of the row opens the Wi-Fi panel. Without a known power state the badge is passive.
+struct NetworkRowActions {
+    var wifiPowerState: Bool?
+    var setWiFiPower: (Bool) -> Void
+    var showDetail: () -> Void
+
+    var onIconToggle: (() -> Void)? {
+        guard let state = wifiPowerState else { return nil }
+        return { setWiFiPower(!state) }
+    }
+
+    var onActivate: () -> Void { showDetail }
 }
 
 private enum StoredOrder {

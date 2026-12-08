@@ -157,3 +157,12 @@
 "Set by All apps" = "Задано в «Усі програми»";
 "(not connected)" = "(не підключено)";
 "Set up the Low Power toggle: see README" = "Налаштуйте перемикач режиму енергозбереження: див. README";
+"On" = "Увімк.";
+"Bluetooth is off" = "Bluetooth вимкнено";
+"No paired devices" = "Немає спарених пристроїв";
+"Unable to Connect" = "Не вдалося підключитися";
+"Unable to change Bluetooth power" = "Не вдалося змінити живлення Bluetooth";
+"Bluetooth control unavailable" = "Керування Bluetooth недоступне";
+"Bluetooth power" = "Живлення Bluetooth";
+"Browse Bluetooth devices" = "Показати пристрої Bluetooth";
+"Unable to change Low Power Mode" = "Не вдалося змінити режим енергозбереження";

@@ -98,11 +98,9 @@ final class PopoverRenderTests: XCTestCase {
             detail: "A-very-long-network-name-that-must-truncate-cleanly",
             stateText: localized("Connected"),
             tint: .primary,
-            trailing: AnyView(
-                Toggle(localized("Wi-Fi power"), isOn: .constant(true))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-            )
+            accessory: .disclosure,
+            onActivate: {},
+            onIconToggle: {}
         )
         let longAudio = StatusRow(
             symbol: "speaker.wave.2",
