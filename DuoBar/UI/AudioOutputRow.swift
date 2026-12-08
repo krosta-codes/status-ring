@@ -12,11 +12,16 @@ struct AudioDevicePanelView: View {
     let onSelect: (String) -> Bool
     let onBack: () -> Void
     let onOpenSettings: () -> Void
+    /// Output panel only: Listening Mode under the selected AirPods row, "AirPlay…" row at the end.
+    var showsListeningMode = false
+    var onAirPlay: (() -> Void)?
 
     @State private var switchFailed = false
+    @StateObject private var listening = AirPodsListeningModeService()
 
     static let rowHeight: CGFloat = 34
     static let rowSpacing: CGFloat = 2
+    static let modeRowHeight: CGFloat = 28
     /// The list is sized for this many rows; beyond it the list scrolls.
     static let maxGrowRows = 10
 
@@ -59,6 +64,12 @@ struct AudioDevicePanelView: View {
                     VStack(spacing: Self.rowSpacing) {
                         ForEach(devices) { device in
                             deviceButton(device)
+                            if showsListeningMode, device.uid == selectedUID, listening.isSupported {
+                                listeningModeSection
+                            }
+                        }
+                        if let onAirPlay {
+                            airPlayRow(onAirPlay)
                         }
                     }
                 }
@@ -83,6 +94,77 @@ struct AudioDevicePanelView: View {
             }
             .buttonStyle(.plain)
         }
+        .onAppear { if showsListeningMode { listening.start() } }
+        .onDisappear { listening.stop() }
+    }
+
+    private var listeningModeSection: some View {
+        VStack(alignment: .leading, spacing: Self.rowSpacing) {
+            Text(localized("Listening Mode"))
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.top, 4)
+            ForEach(listening.supportedModes, id: \.self) { mode in
+                listeningModeButton(mode)
+            }
+        }
+        .padding(.leading, 18)
+        .padding(.bottom, 4)
+    }
+
+    private func listeningModeButton(_ mode: ListeningMode) -> some View {
+        let isCurrent = listening.currentMode == mode
+        return Button {
+            guard !isCurrent else { return }
+            switchFailed = !listening.select(mode)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: mode.symbol)
+                    .font(.system(size: 11, weight: .medium))
+                    .frame(width: 18)
+                Text(localized(mode.titleKey))
+                    .font(.system(size: 12))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                if isCurrent {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+            }
+            .padding(.horizontal, 6)
+            .frame(height: Self.modeRowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(.primary.opacity(isCurrent ? 0.09 : 0))
+        )
+        .accessibilityLabel(localized(mode.titleKey))
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+
+    private func airPlayRow(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                ControlIconBadge(isActive: false, size: 26) {
+                    Image(systemName: AirPlayMenuOpener.symbolName)
+                }
+                .font(.system(size: 11, weight: .semibold))
+
+                Text(localized("AirPlay…"))
+                    .font(.system(size: 12))
+                    .lineLimit(1)
+
+                Spacer(minLength: 8)
+            }
+            .padding(.horizontal, 6)
+            .frame(height: Self.rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(localized("AirPlay…"))
     }
 
     private func deviceButton(_ device: AudioDeviceStatus) -> some View {

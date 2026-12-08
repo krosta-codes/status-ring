@@ -131,3 +131,8 @@
 "Bluetooth power" = "เปิดปิด Bluetooth";
 "Browse Bluetooth devices" = "ดูอุปกรณ์ Bluetooth";
 "Unable to change Low Power Mode" = "เปลี่ยนโหมดประหยัดพลังงานไม่ได้";
+"Listening Mode" = "โหมดการฟัง";
+"Transparency" = "โหมดความโปร่งตา";
+"Adaptive" = "ปรับตามสภาพแวดล้อม";
+"Noise Cancellation" = "ตัดเสียงรบกวน";
+"AirPlay…" = "AirPlay…";

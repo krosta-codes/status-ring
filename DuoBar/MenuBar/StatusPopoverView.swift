@@ -501,7 +501,12 @@ struct StatusPopoverView: View {
                 symbol: audioDeviceSymbol,
                 onSelect: { statusStore.setDefaultOutput(uid: $0) },
                 onBack: { showDetail(nil) },
-                onOpenSettings: openSoundSettings
+                onOpenSettings: openSoundSettings,
+                showsListeningMode: true,
+                onAirPlay: {
+                    onClose()
+                    AirPlayMenuOpener.activate()
+                }
             )
         case .input:
             AudioDevicePanelView(
