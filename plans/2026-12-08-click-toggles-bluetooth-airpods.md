@@ -175,6 +175,15 @@ Before each commit read the actual changed files, never an agent's summary. A ch
 - Live AC5 AirPlay part: row tap closes the popover and opens System Settings, Sound, Output tab (`cp3/airplay-sound-settings.png`). That list does NOT contain Krosta TV / Hauptschlafzimmer although `dns-sd -B _airplay._tcp` sees both. Sound is not in Jurek's menu bar (MenuBarAgent extras: only controlcenter, clock). Jurek decided: he shows Sound in the menu bar; then the row presses the real Sound menu (direct route, to be verified live). Footer visible without scrolling (`cp3/output-footer.png`).
 - Unplanned finding (written before build): first AirPlay row placement at the end of the scroll list was below the fold once Listening Mode shows; fixed by T3.1b.
 
+### CP4 (2026-12-08)
+
+- Jurek put Sound in the menu bar (MenuBarAgent extras now list `com.apple.menuextra.sound`). Live AC5 AirPlay PASS: footer "AirPlay…" closes the popover and opens the macOS Sound menu listing Krosta TV and Hauptschlafzimmer (`cp3/airplay-sound-menu.png`). An AirPlay target was not selected (would route Jurek's audio to the TV): unverified by choice.
+- Live AC5 selection PASS: panel tap BlackHole 2ch, `system_profiler` Default Output BlackHole 2ch, Listening Mode hidden (`cp4/output-blackhole.png`); tap AirPods, Default Output Jurek’s AirPods Pro, `lstm` 3.
+- Unplanned finding, fixed by the lead (3 lines, brief longer than the work): `SystemStatusStore.refresh()` only runs on wake, so the Bluetooth row showed "On" instead of connected devices until the panel had been opened, and the Low Power hint never cleared. `setPopoverActive(true)` now clears the hint and calls `refreshBluetoothDevices()`. Live: first popover open after install shows "AirPods Pro" (`cp4/popover-2.3.0.png`).
+- VERSION 2.3.0, README (features, Low Power sudoers step, Sound-in-menu-bar step, private API and energy notes, no Conversation Awareness), CLAUDE.md (file map, traps). `./run-tests.sh` Executed 410 tests, 6 skipped, 0 failures; `./build-local.sh` installed 2.3.0 (`CFBundleShortVersionString` 2.3.0).
+- `check.py /Users/user/Projects/apps/status-ring`: MUST fails `license-notice` and `license-trademark` (NOTICE, TRADEMARK.md missing; standard wants Apache-2.0 + Krosta marks, Status Ring is an MIT fork of DuoBar; same gap in 2.2.0). Open decision for Jurek, not part of this plan. `.gitignore` gained `data/`, `*.db`. Note: `check.py status-ring` (bare name) resolves wrongly; use the absolute path.
+- AC summary: AC1-AC6 PASS live, AC7 PASS, AC8 PASS (outside click via tests only), AC9 PASS (410 tests). AC4 missing-sudoers hint: unit-tested only.
+
 ## Review findings
 
 Sonnet review 2026-12-08, full report `plans/reports/plan-review-2026-12-08.md`. Cited line numbers checked out. Every finding below is binding and overrides the sections above where they differ.

@@ -180,6 +180,9 @@ final class SystemStatusStore: ObservableObject {
                 self?.handleVolumeKey(key, isFineStep: isFineStep) ?? false
             }
             volumeKeyInterceptor.start()
+            // Popover opened: fresh Bluetooth row detail, and the Low Power hint lasts one opening.
+            lowPowerHint = nil
+            refreshBluetoothDevices()
         } else {
             networkSpeedService.stop()
             systemStatsService.stop()
