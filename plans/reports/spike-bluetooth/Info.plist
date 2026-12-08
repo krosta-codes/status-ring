@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>spike</string>
+<key>CFBundleIdentifier</key><string>com.jurek.statusring.spike.bluetooth</string>
+<key>CFBundleName</key><string>BTSpike</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSUIElement</key><true/>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Spike</string>
+<key>NSLocalNetworkUsageDescription</key><string>Spike</string>
+<key>NSBonjourServices</key><array><string>_bluetooth._tcp</string><string>_raop._tcp</string></array>
+</dict></plist>
