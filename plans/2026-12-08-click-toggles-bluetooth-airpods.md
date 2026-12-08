@@ -148,6 +148,14 @@ Before each commit read the actual changed files, never an agent's summary. A ch
 - Decisions: Conversation Awareness dropped, Listening Mode only (Jurek). CP0 done.
 - T0.5 Low Power: Shortcut route dead, D2 revised to sudoers (Jurek). Rule set up by Jurek 2026-12-08: `/etc/sudoers.d/statusring-lowpower` root:wheel 440; `sudo -n -l` lists `NOPASSWD: /usr/bin/pmset -a lowpowermode 0, /usr/bin/pmset -a lowpowermode 1`; `sudo -n /usr/bin/pmset -a lowpowermode 0` exit 0 (no state change).
 
+### CP1 (2026-12-08)
+
+- T1.1 Settings (5aac926): one Icon Size picker (menu style), slider and caption removed, window `.frame(width: 420)` + `.fixedSize(vertical)`. Before: `plans/reports/cp1/settings-before.png` (Icon Size twice, segmented picker clipped "mall", slider, only Menu Bar visible). After: `plans/reports/cp1/settings-after.png`, window 420x825, all four sections visible, no inner scroll bar. AC7 PASS.
+- T1.2 Output filter (a79e27b): `AudioOutputFilter.isSelectable` pure function + `isPrivateAggregate` predicate; `AudioOutputFilterTests` 4 tests; red check (predicate removed) 1 failure `testDropsPrivateAggregateEvenIfCanBeDefault`, restored. Panel list sized for 10 rows, visible scroll bar. Live (new build): output panel lists AirPods Pro, External Headphones, MacBook Air Speakers, BlackHole 2ch, Multi-Output Device, rekordbox Aggregate Device (`plans/reports/cp1/output-panel.png`). AC5 CoreAudio part PASS (selection read-back pending CP4 walk-through).
+- T1.3 Badge (510f543): `ControlIconBadge(onToggle:)`, `StatusRow(onIconToggle:)` with sibling buttons, `BatteryStatusRow` moved to `UI/BatteryStatusRow.swift` with `onToggle`, `isIconActive`, `onActivate`; `RowTapRouting` + `RowIconToggleTests` (5).
+- Lead check on merged main (a15a5ad): `./run-tests.sh` Executed 372 tests, 6 skipped, 0 failures; `./build-local.sh --no-install` built (signed with certificate). Popover opens on click, closes on second click (live, new build). Installed 2.2.0 restored afterwards.
+- Unplanned finding (T1.2): the popover window height is fixed at show time (`MenuBarController` `fittingSize`), about 7 device rows fit; more rows scroll with a visible bar. With 6 outputs plus the AirPlay row it fits today. Not built further; T3.1 must keep the AirPlay row inside the visible area (check with screenshot).
+
 ## Review findings
 
 Sonnet review 2026-12-08, full report `plans/reports/plan-review-2026-12-08.md`. Cited line numbers checked out. Every finding below is binding and overrides the sections above where they differ.
