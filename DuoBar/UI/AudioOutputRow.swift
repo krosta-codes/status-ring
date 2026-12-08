@@ -15,6 +15,16 @@ struct AudioDevicePanelView: View {
 
     @State private var switchFailed = false
 
+    static let rowHeight: CGFloat = 34
+    static let rowSpacing: CGFloat = 2
+    /// The list is sized for this many rows; beyond it the list scrolls.
+    static let maxGrowRows = 10
+
+    static func listHeight(rowCount: Int) -> CGFloat {
+        guard rowCount > 0 else { return 0 }
+        return CGFloat(rowCount) * rowHeight + CGFloat(rowCount - 1) * rowSpacing
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
@@ -42,14 +52,18 @@ struct AudioDevicePanelView: View {
                     .frame(maxWidth: .infinity, minHeight: 76)
                 Spacer(minLength: 0)
             } else {
+                // Rows are never hidden below the fold: the list takes all the height the panel
+                // has (the popover window is fixed at show time) and shows its scroll bar when
+                // more rows exist than fit.
                 ScrollView {
-                    LazyVStack(spacing: 2) {
+                    VStack(spacing: Self.rowSpacing) {
                         ForEach(devices) { device in
                             deviceButton(device)
                         }
                     }
                 }
-                .frame(maxHeight: .infinity, alignment: .top)
+                .scrollIndicators(.visible)
+                .frame(maxHeight: Self.listHeight(rowCount: Self.maxGrowRows), alignment: .top)
             }
 
             if switchFailed {
@@ -96,7 +110,7 @@ struct AudioDevicePanelView: View {
                 }
             }
             .padding(.horizontal, 6)
-            .frame(height: 34)
+            .frame(height: Self.rowHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

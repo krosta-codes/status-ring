@@ -284,13 +284,53 @@ final class AudioOutputService {
     private func selectableOutputDevices() -> [AudioDeviceStatus] {
         var seen = Set<String>()
         return readAudioDeviceIDs()
-            .filter(isOutputDevice)
-            .filter { !isHidden($0) }
-            .filter(canBeDefaultOutput)
+            .filter { AudioOutputFilter.isSelectable(outputDeviceInfo($0)) }
             .compactMap(makeDeviceStatus)
             .filter(\.isAlive)
             .filter { seen.insert($0.uid).inserted }
             .sorted(by: Self.compareForPicker)
+    }
+
+    private func outputDeviceInfo(_ deviceID: AudioDeviceID) -> AudioOutputDeviceInfo {
+        let status = makeDeviceStatus(deviceID)
+        return AudioOutputDeviceInfo(
+            outputStreamCount: isOutputDevice(deviceID) ? 1 : 0,
+            isHidden: isHidden(deviceID),
+            canBeDefault: canBeDefaultOutput(deviceID),
+            isAlive: status?.isAlive ?? false,
+            transport: status?.transport ?? .other,
+            isPrivateAggregate: isPrivateAggregate(deviceID)
+        )
+    }
+
+    /// True for an aggregate device created as private (MasterTapEngine's tap aggregate).
+    /// User aggregates (Audio MIDI Setup, rekordbox) are not private and stay listed.
+    private func isPrivateAggregate(_ deviceID: AudioDeviceID) -> Bool {
+        var classAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioObjectPropertyClass,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        guard readUInt32(objectID: deviceID, address: &classAddress) == kAudioAggregateDeviceClassID else {
+            return false
+        }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioAggregateDevicePropertyComposition,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var composition: Unmanaged<CFDictionary>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFDictionary>?>.size)
+        let result = withUnsafeMutablePointer(to: &composition) {
+            AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, $0)
+        }
+        guard result == noErr, let dictionary = composition?.takeRetainedValue() as? [String: Any] else {
+            return false
+        }
+        if let flag = dictionary[kAudioAggregateDeviceIsPrivateKey] as? NSNumber {
+            return flag.boolValue
+        }
+        return false
     }
 
     private func selectableInputDevices() -> [AudioDeviceStatus] {
@@ -609,5 +649,27 @@ final class AudioOutputService {
                 registration.listener
             )
         }
+    }
+}
+
+
+/// Plain description of one CoreAudio device, so the output picker filter is testable without CoreAudio.
+struct AudioOutputDeviceInfo: Equatable {
+    var outputStreamCount: Int
+    var isHidden: Bool
+    var canBeDefault: Bool
+    var isAlive: Bool
+    var transport: AudioDeviceTransport
+    var isPrivateAggregate: Bool
+}
+
+enum AudioOutputFilter {
+    /// Same chain as before: output streams, not hidden, can be default, alive; plus no private aggregates.
+    static func isSelectable(_ device: AudioOutputDeviceInfo) -> Bool {
+        device.outputStreamCount > 0
+            && !device.isHidden
+            && device.canBeDefault
+            && device.isAlive
+            && !device.isPrivateAggregate
     }
 }
