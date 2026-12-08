@@ -38,6 +38,7 @@ final class LocalizationTests: XCTestCase {
         "Offline",
         "Automatic",
         "Prefer CPU",
+        "Set up the Low Power toggle: see README",
         "Prefer Memory",
         "Prefer Thermal",
         "%d%%",
