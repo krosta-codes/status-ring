@@ -9,8 +9,8 @@ Class: public · Mac · AI: no · rung 2
 - `DuoBar/App/`: app delegate, `SettingsView.swift`, single-instance lock.
 - `DuoBar/MenuBar/`: menu bar controller, glyph view, popover (`StatusPopoverView.swift`).
 - `DuoBar/Models/`: pure state and presentation logic (ring, battery, `AppAudio*`, performance decision); most unit tests target these.
-- `DuoBar/Services/`: system access (battery, Wi-Fi, Bluetooth, audio taps `AppTapEngine.swift` / `MasterTapEngine.swift`, `UpdateService.swift`, `TascamHandoffMonitor.swift`).
-- `DuoBar/UI/`: SwiftUI panels and rows (`AppVolumePanelView.swift`, `AudioOutputRow.swift`).
+- `DuoBar/Services/`: system access (battery, Wi-Fi, Bluetooth, audio taps `AppTapEngine.swift` / `MasterTapEngine.swift`, `UpdateService.swift`, `TascamHandoffMonitor.swift`). Control Center parity (2.3.0): `BluetoothPowerController.swift`, `BluetoothDeviceService.swift`, `LowPowerModeController.swift`, `AirPodsListeningModeService.swift`, `AirPlayMenuOpener.swift`.
+- `DuoBar/UI/`: SwiftUI panels and rows (`AppVolumePanelView.swift`, `AudioOutputRow.swift` with Listening Mode and the AirPlay footer, `BluetoothPanelView.swift`, `BatteryStatusRow.swift`, `StatusRow.swift`: icon badge is its own button when `onIconToggle` is set).
 - `DuoBarTests/`: XCTest suite. `DuoBar.xcodeproj/`: used by `run-tests.sh`.
 - `build-local.sh`: swiftc build (no Xcode) into `build/StatusRing.app`; `install.sh`, `update.sh`.
 - `assets/`: precompiled asset catalog and icon. `plans/`, `research/prior-art.md`, `docs/`, `tools/performance-ring/`.
@@ -28,6 +28,10 @@ Class: public · Mac · AI: no · rung 2
 - With TascamVolume running and the US-4x4 as default output, TascamVolume applies the per-app levels (handoff, `TascamHandoffMonitor.swift`).
 - Without the local signing certificate each update asks for System Audio Recording again.
 - Defaults domain is `com.jurek.statusring`.
+- Low Power toggle needs `/etc/sudoers.d/statusring-lowpower` (README, Install step 4); macOS Shortcuts has no Low Power action on the Mac.
+- IOBluetooth calls block on the first TCC prompt: always off main. Bluetooth notifications fire several times per event and replay on registration: debounce, never count.
+- System menu extras live in `com.apple.MenuBarAgent` on macOS 27 (not ControlCenter). AirPlay targets are not listable by apps (`AVOutputDeviceDiscoverySession` returns 0).
+- Popover height is fixed at open (`MenuBarController` `fittingSize`): long lists scroll; keep must-see controls outside the scroll view.
 
 ## Verify
 
@@ -35,4 +39,4 @@ Class: public · Mac · AI: no · rung 2
 ./run-tests.sh
 ```
 
-Needs Xcode in `/Applications` (sets `DEVELOPER_DIR` itself). Last run: 363 tests, 6 skipped, 0 failures. One class: `./run-tests.sh AppAudioTests`. Log in `build/xctest.log`.
+Needs Xcode in `/Applications` (sets `DEVELOPER_DIR` itself). Last run: 410 tests, 6 skipped, 0 failures. One class: `./run-tests.sh AppAudioTests`. Log in `build/xctest.log`.

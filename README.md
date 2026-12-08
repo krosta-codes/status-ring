@@ -21,6 +21,9 @@ My menu bar had a battery icon, a Wi-Fi icon, a volume icon and a system monitor
 - **Click it** for a popover: battery details, network speed, nearby Wi-Fi, audio output and input switching, volume and brightness, CPU, memory and storage tiles. Cards can be reordered.
 - **App Volume:** per-app volume (0 to 100 %, no boost), mute and per-app output device, remembered per bundle ID. Open it from the chevron on the Volume card. Needs macOS 14.2 or later.
 - **All apps (master output):** the first row of App Volume sends every app, calls included, to one device in one click. Each row then shows that device in grey, and its own menu is locked ("Set by All apps"). Volume and mute per app still apply. Set it back to Off and every app returns to the output you gave it before; those routes are never changed. Each row always shows its output as text ("MacBook Air Speakers", "Default", or a name with "(not connected)").
+- **Round icons are switches,** like Control Center: tap the Network icon for Wi-Fi on/off, the Bluetooth icon for Bluetooth on/off, the Battery icon for Low Power Mode. Tap the rest of the row for its details.
+- **Bluetooth card:** connected devices at a glance; tap it for all paired devices, tap one to connect or disconnect.
+- **Audio output** lists every device the macOS Sound menu lists, aggregates and virtual devices included. With AirPods as output it shows **Listening Mode** (Off, Transparency, Adaptive, Noise Cancellation; only the modes your AirPods support), and the checkmark follows changes made in the macOS Sound menu. **AirPlay…** opens the macOS Sound menu, where AirPlay speakers and TVs live (see Known quirks).
 - While the popover is open, the volume keys move its slider instead of popping the system overlay (needs Accessibility).
 
 ## Install
@@ -43,7 +46,17 @@ My menu bar had a battery icon, a Wi-Fi icon, a volume icon and a system monitor
 
 3. Optional, saves re-granting Location and Bluetooth after every update: create a local signing certificate once. Keychain Access › Certificate Assistant › Create a Certificate…, name `<Your name> Local Signing`, Identity Type "Self-Signed Root", Certificate Type "Code Signing". Run `install.sh` again.
 
-Permissions it may ask for: **Location** (macOS only reveals the Wi-Fi network name to apps with it), **Bluetooth** (recognises Bluetooth audio devices), **Accessibility** (volume keys, optional), **System Audio Recording** (per-app volume, optional; asked on the first per-app change, lives in Privacy & Security › Screen & System Audio Recording).
+4. Optional, for the Low Power Mode switch on the Battery icon: allow exactly the two `pmset` commands without a password (you type your password once):
+
+   ```
+   echo "$(whoami) ALL=(root) NOPASSWD: /usr/bin/pmset -a lowpowermode 0, /usr/bin/pmset -a lowpowermode 1" | sudo tee /etc/sudoers.d/statusring-lowpower >/dev/null && sudo chmod 440 /etc/sudoers.d/statusring-lowpower && sudo visudo -c
+   ```
+
+   Without it a tap on the Battery icon shows "Set up the Low Power toggle: see README". Undo: `sudo rm /etc/sudoers.d/statusring-lowpower`.
+
+5. Optional, for **AirPlay…**: System Settings › Menu Bar › Sound › Always show. The AirPlay entry then opens the real Sound menu; without it, it opens Sound Settings › Output, which does not list AirPlay devices.
+
+Permissions it may ask for: **Location** (macOS only reveals the Wi-Fi network name to apps with it), **Bluetooth** (recognises Bluetooth audio devices, switches Bluetooth and connects paired devices), **Accessibility** (volume keys and opening the Sound menu for AirPlay, optional), **System Audio Recording** (per-app volume, optional; asked on the first per-app change, lives in Privacy & Security › Screen & System Audio Recording).
 
 ## Updates
 
@@ -92,6 +105,10 @@ Needs Xcode in `/Applications` (the build itself does not). The script sets `DEV
 - System sounds (alerts, notifications) follow All apps too.
 - Energy: while All apps is on, Status Ring keeps one audio stream to that device running, also in silence (measured under 1 % CPU idle). Stopping it would let every app play on its old device again, because a paused tap releases the apps it mutes. With Bluetooth headphones as the target they stay awake while All apps is on. The off switch is All apps = Off; with Off nothing extra runs.
 - Calls: echo cancellation in call apps works against the device the app itself chose. If the other person hears an echo while All apps points at a speaker, use headphones or set All apps to Off for the call.
+- Private APIs: Bluetooth on/off uses `IOBluetoothPreferenceSetControllerPowerState` (the call blueutil uses), Listening Mode uses the AirPods' CoreAudio properties `lstm`/`lsms`. A future macOS can break either; the switch then reports that it is unavailable instead of crashing.
+- Conversation Awareness is not offered: macOS only lets entitled Apple apps change it. It stays in the macOS Sound menu.
+- AirPlay speakers cannot be listed by third-party apps on macOS 27 (the discovery API returns nothing), so **AirPlay…** hands over to the macOS Sound menu. A selected AirPlay device then shows up in the list like any other output.
+- Energy: Bluetooth connect/disconnect events and the Listening Mode listener run only while their panel is open; the Low Power switch runs one `sudo -n pmset` per tap. Nothing polls. The paired-device list is read once per popover open.
 - Diagnostics: `StatusRing --list-audio-apps` (hidden flag) lists the apps currently playing audio. For the debug log run `defaults write com.jurek.statusring appAudioDebug -bool true`, then `log stream --predicate 'subsystem == "com.jurek.statusring"'`.
 
 ## Credits
