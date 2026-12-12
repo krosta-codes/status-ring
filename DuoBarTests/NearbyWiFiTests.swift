@@ -2,6 +2,30 @@ import XCTest
 @testable import DuoBar
 
 final class NearbyWiFiTests: XCTestCase {
+    func testJoinedHotspotMovesToItsOwnSection() {
+        let networks = NearbyWiFiListBuilder.makeNetworks(from: [
+            candidate(id: "phone", ssid: "J Dog", rssi: -45, security: .personal, isCurrent: true),
+            candidate(id: "home", ssid: "Home", rssi: -60, security: .personal)
+        ])
+
+        let hotspot = NearbyWiFiSections.split(networks, currentIsHotspot: true)
+        XCTAssertEqual(hotspot.hotspot?.id, "phone")
+        XCTAssertEqual(hotspot.nearby.map(\.id), ["home"])
+
+        let regular = NearbyWiFiSections.split(networks, currentIsHotspot: false)
+        XCTAssertNil(regular.hotspot)
+        XCTAssertEqual(regular.nearby.map(\.id), ["phone", "home"])
+    }
+
+    func testHotspotWithoutCurrentScanRowKeepsList() {
+        let networks = NearbyWiFiListBuilder.makeNetworks(from: [
+            candidate(id: "home", ssid: "Home", rssi: -60)
+        ])
+        let split = NearbyWiFiSections.split(networks, currentIsHotspot: true)
+        XCTAssertNil(split.hotspot)
+        XCTAssertEqual(split.nearby.map(\.id), ["home"])
+    }
+
     func testDeduplicatesSameVisibleIdentityAndKeepsStrongestCandidate() {
         let networks = NearbyWiFiListBuilder.makeNetworks(from: [
             candidate(id: "weak", ssid: "Home", rssi: -79, security: .personal),

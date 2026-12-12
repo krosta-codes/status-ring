@@ -64,10 +64,12 @@ struct NearbyWiFiPanelView: View {
                 if let wifiPowerToggle { wifiPowerToggle }
             }
 
-            Text(localized("Nearby Networks"))
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 4)
+            if let hotspot = sections.hotspot {
+                sectionHeader(localized("Personal Hotspot"))
+                networkButton(hotspot, isHotspot: true)
+            }
+
+            sectionHeader(localized("Nearby Networks"))
 
             content
                 .frame(maxHeight: .infinity, alignment: .top)
@@ -135,7 +137,7 @@ struct NearbyWiFiPanelView: View {
         } else {
             ScrollView {
                 LazyVStack(spacing: 2) {
-                    ForEach(controller.networks) { network in
+                    ForEach(sections.nearby) { network in
                         networkButton(network)
                     }
                 }
@@ -156,12 +158,33 @@ struct NearbyWiFiPanelView: View {
             .frame(maxWidth: .infinity, minHeight: 76)
     }
 
-    private func networkButton(_ network: NearbyWiFiNetwork) -> some View {
+    private var sections: (hotspot: NearbyWiFiNetwork?, nearby: [NearbyWiFiNetwork]) {
+        NearbyWiFiSections.split(
+            controller.networks,
+            currentIsHotspot: statusStore.status.network.hotspot == .wifi
+        )
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.leading, 4)
+    }
+
+    private func networkButton(_ network: NearbyWiFiNetwork, isHotspot: Bool = false) -> some View {
         Button {
             select(network)
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: network.signalSymbolName, variableValue: network.signalSymbolVariableValue)
+                Group {
+                    if isHotspot {
+                        // System Settings and the Wi-Fi menu show the chain link, not signal bars.
+                        Image(systemName: "personalhotspot")
+                    } else {
+                        Image(systemName: network.signalSymbolName, variableValue: network.signalSymbolVariableValue)
+                    }
+                }
                     .foregroundStyle(network.isCurrent ? Color.accentColor : Color.primary)
                     .frame(width: 18)
                     .accessibilityHidden(true)

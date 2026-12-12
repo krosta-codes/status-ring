@@ -108,6 +108,20 @@ enum NearbyWiFiListBuilder {
     }
 }
 
+/// Splits the list like the macOS Wi-Fi menu: a joined Personal Hotspot gets its own section
+/// above the nearby networks instead of a signal-bar row among them.
+enum NearbyWiFiSections {
+    static func split(
+        _ networks: [NearbyWiFiNetwork],
+        currentIsHotspot: Bool
+    ) -> (hotspot: NearbyWiFiNetwork?, nearby: [NearbyWiFiNetwork]) {
+        guard currentIsHotspot, let current = networks.first(where: \.isCurrent) else {
+            return (nil, networks)
+        }
+        return (current, networks.filter { $0.id != current.id })
+    }
+}
+
 struct NearbyWiFiScanResult: Equatable, Sendable {
     let isWiFiPoweredOn: Bool
     let networks: [NearbyWiFiScanCandidate]

@@ -4,6 +4,19 @@ import XCTest
 @testable import DuoBar
 
 final class DuoGlyphStateTests: XCTestCase {
+    func testPersonalHotspotShowsChainLinkInsteadOfWiFiFan() {
+        var network = wifi(rssi: -50)
+        for hotspot in [NetworkHotspot.wifi, .usb, .bluetooth] {
+            network.hotspot = hotspot
+            XCTAssertEqual(DuoGlyphState(status: makeStatus(network: network)).centerState, .hotspot)
+        }
+        XCTAssertEqual(DuoCenterGlyph.symbolName(for: .hotspot), "personalhotspot")
+        XCTAssertNotNil(NSImage(systemSymbolName: "personalhotspot", accessibilityDescription: nil))
+
+        network.isConnected = false
+        XCTAssertEqual(DuoGlyphState(status: makeStatus(network: network)).centerState, .offline)
+    }
+
     func testBatteryRingRemainsDefaultWithoutPerformanceOverride() {
         let state = DuoGlyphState(status: makeStatus(batteryPercentage: 64, charging: true))
         XCTAssertEqual(state.batteryProgress, 0.64, accuracy: 0.001)

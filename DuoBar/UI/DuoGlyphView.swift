@@ -700,6 +700,7 @@ struct DuoCenterGlyph: View {
     static func symbolName(for state: DuoCenterState) -> String {
         switch state {
         case .wifi: "wifi"
+        case .hotspot: "personalhotspot"
         case .ethernet: "cable.connector.horizontal"
         case .offline: "network.slash"
         case .other: "ellipsis.circle"
@@ -719,7 +720,7 @@ struct DuoCenterGlyph: View {
 
     private var symbolSize: CGFloat {
         switch state {
-        case .ethernet, .other, .airPodsPro, .airPodsMax, .airPods, .headphones, .audioDevice,
+        case .ethernet, .other, .hotspot, .airPodsPro, .airPodsMax, .airPods, .headphones, .audioDevice,
              .adaptiveBrightness, .performanceCPU, .performanceMemory, .performanceThermal, .adaptiveEntry:
             size * 0.92
         case .wifi, .offline, .unavailable: size
@@ -872,7 +873,7 @@ private extension DuoCenterState {
     var isTemporaryAudioState: Bool {
         switch self {
         case .airPodsPro, .airPodsMax, .airPods, .headphones, .audioDevice: true
-        case .wifi, .ethernet, .offline, .other, .unavailable,
+        case .wifi, .hotspot, .ethernet, .offline, .other, .unavailable,
              .adaptiveBrightness, .performanceCPU, .performanceMemory, .performanceThermal, .adaptiveEntry:
             false
         }

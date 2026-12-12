@@ -2,6 +2,8 @@ import Foundation
 
 enum DuoCenterState: Hashable {
     case wifi(WiFiSignalLevel)
+    /// Joined a Personal Hotspot: macOS swaps the Wi-Fi fan for the chain-link symbol.
+    case hotspot
     case ethernet
     case offline
     case other
@@ -158,6 +160,7 @@ struct DuoGlyphState: Equatable {
     private static func networkCenter(for network: NetworkStatus) -> DuoCenterState {
         guard network.isAvailable else { return .unavailable }
         guard network.isConnected else { return .offline }
+        if network.hotspot != nil { return .hotspot }
 
         switch network.transport {
         case .wifi:

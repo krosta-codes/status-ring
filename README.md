@@ -15,13 +15,14 @@ My menu bar had a battery icon, a Wi-Fi icon, a volume icon and a system monitor
 ## What it does
 
 - **Ring:** battery level. Charging adds a bolt and turns green; full on the adapter is a closed green ring.
-- **Center:** Wi-Fi, Ethernet or offline.
+- **Center:** Wi-Fi, Ethernet, Personal Hotspot (the chain link, as in Control Center) or offline.
 - **Four dots:** output volume.
 - **Desktop Macs** (no battery) get the Adaptive Ring, which shows system load instead.
 - **Click it** for a popover: battery details, network speed, nearby Wi-Fi, audio output and input switching, volume and brightness, CPU, memory and storage tiles. Cards can be reordered.
 - **App Volume:** per-app volume (0 to 100 %, no boost), mute and per-app output device, remembered per bundle ID. Open it from the chevron on the Volume card. Needs macOS 14.2 or later.
 - **All apps (master output):** the first row of App Volume sends every app, calls included, to one device in one click. Each row then shows that device in grey, and its own menu is locked ("Set by All apps"). Volume and mute per app still apply. Set it back to Off and every app returns to the output you gave it before; those routes are never changed. Each row always shows its output as text ("MacBook Air Speakers", "Default", or a name with "(not connected)").
 - **Round icons are switches,** like Control Center: tap the Network icon for Wi-Fi on/off, the Bluetooth icon for Bluetooth on/off, the Battery icon for Low Power Mode. Tap the rest of the row for its details.
+- **Personal Hotspot:** joined over Wi-Fi it gets its own section with the chain-link icon at the top of the Wi-Fi panel, like the macOS Wi-Fi menu. Detected from the network macOS marks as expensive; USB and Bluetooth tethering show the chain link too.
 - **Bluetooth card:** connected devices at a glance; tap it for all paired devices, tap one to connect or disconnect.
 - **Audio output** lists every device the macOS Sound menu lists, aggregates and virtual devices included. With AirPods as output it shows **Listening Mode** (Off, Transparency, Adaptive, Noise Cancellation; only the modes your AirPods support), and the checkmark follows changes made in the macOS Sound menu. **AirPlay…** opens the macOS Sound menu, where AirPlay speakers and TVs live (see Known quirks).
 - While the popover is open, the volume keys move its slider instead of popping the system overlay (needs Accessibility).
