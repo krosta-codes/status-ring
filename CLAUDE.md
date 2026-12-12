@@ -39,4 +39,4 @@ Class: public · Mac · AI: no · rung 2
 ./run-tests.sh
 ```
 
-Needs Xcode in `/Applications` (sets `DEVELOPER_DIR` itself). Last run: 410 tests, 6 skipped, 0 failures. One class: `./run-tests.sh AppAudioTests`. Log in `build/xctest.log`.
+Needs Xcode in `/Applications` (sets `DEVELOPER_DIR` itself). Last run: 413 tests, 6 skipped, 0 failures. One class: `./run-tests.sh AppAudioTests`. Log in `build/xctest.log`.
