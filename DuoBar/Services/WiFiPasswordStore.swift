@@ -1,3 +1,4 @@
+import CoreWLAN
 import Foundation
 import Security
 
@@ -8,7 +9,7 @@ import Security
 final class KeychainWiFiPasswordStore: WiFiPasswordStoring {
     private let service: String
     /// The interaction switch below is process-wide, so one access at a time.
-    private static let lock = NSLock()
+    fileprivate static let lock = NSLock()
 
     init(service: String = "com.jurek.statusring.wifi") {
         self.service = service
@@ -78,5 +79,23 @@ final class KeychainWiFiPasswordStore: WiFiPasswordStoring {
         SecKeychainSetUserInteractionAllowed(false)
         defer { SecKeychainSetUserInteractionAllowed(true) }
         return body()
+    }
+}
+
+/// The Wi-Fi passwords of macOS in the system keychain. macOS wants an administrator's name and password per entry.
+struct SystemWiFiPasswordReader: SystemWiFiPasswordReading {
+    func isKnown(ssid: String) -> Bool {
+        let profiles = CWWiFiClient.shared().interface()?.configuration()?.networkProfiles.array as? [CWNetworkProfile]
+        return profiles?.contains { $0.ssid == ssid } ?? false
+    }
+
+    func password(forSSID ssid: String) -> String? {
+        // Same lock as the own entries: while those are read, approval windows are switched off for the whole app.
+        KeychainWiFiPasswordStore.lock.lock()
+        defer { KeychainWiFiPasswordStore.lock.unlock() }
+        var password: NSString?
+        guard CWKeychainFindWiFiPassword(.system, Data(ssid.utf8), &password) == errSecSuccess,
+              let password, password.length > 0 else { return nil }
+        return password as String
     }
 }

@@ -285,6 +285,74 @@ final class NearbyWiFiTests: XCTestCase {
         XCTAssertTrue(store.saved.isEmpty)
     }
 
+    // MARK: Passwords of macOS
+
+    @MainActor
+    func testPasswordOfMacOSIsUsedOnceAndSavedAfterTheJoin() async {
+        let home = network(id: "home", security: .personal)
+        let store = FakePasswordStore()
+        let system = FakeSystemPasswords(known: [home.ssid], password: "from-macos")
+        let provider = TestNearbyWiFiProvider()
+        let controller = NearbyWiFiController(provider: provider, passwordStore: store, systemPasswords: system)
+
+        let first = await controller.joinWithSavedPassword(home)
+        let second = await controller.joinWithSavedPassword(home)
+        XCTAssertEqual([first, second], [.joined, .joined])
+        XCTAssertEqual(store.saved, [home.ssid: "from-macos"])
+        XCTAssertEqual(system.reads, 1)
+        let used = await provider.lastPassword
+        XCTAssertEqual(used, "from-macos")
+    }
+
+    @MainActor
+    func testDecliningTheMacOSWindowAsksForThePasswordAndNeverLoops() async {
+        let home = network(id: "home", security: .personal)
+        let system = FakeSystemPasswords(known: [home.ssid], password: nil)
+        let provider = TestNearbyWiFiProvider()
+        let controller = NearbyWiFiController(
+            provider: provider, passwordStore: FakePasswordStore(), systemPasswords: system)
+
+        for _ in 0..<3 {
+            let result = await controller.joinWithSavedPassword(home)
+            XCTAssertEqual(result, .needsPassword)
+            XCTAssertEqual(controller.state, .idle)
+        }
+        XCTAssertEqual(system.reads, 1)
+        let calls = await provider.associationCallCount
+        XCTAssertEqual(calls, 0)
+    }
+
+    @MainActor
+    func testFailedJoinWithThePasswordOfMacOSSavesNothingAndDoesNotAskAgain() async {
+        let home = network(id: "home", security: .personal)
+        let store = FakePasswordStore()
+        let system = FakeSystemPasswords(known: [home.ssid], password: "outdated")
+        let controller = NearbyWiFiController(
+            provider: TestNearbyWiFiProvider(associationError: TestError.failed), passwordStore: store, systemPasswords: system)
+        for _ in 0..<2 {
+            let result = await controller.joinWithSavedPassword(home)
+            XCTAssertEqual(result, .needsPassword)
+        }
+        XCTAssertTrue(store.saved.isEmpty)
+        XCTAssertEqual(system.reads, 1)
+    }
+
+    @MainActor
+    func testMacOSIsNotAskedForUnknownNetworksOrWithoutAStore() async {
+        let home = network(id: "home", security: .personal)
+        let unknown = FakeSystemPasswords(known: [], password: "x")
+        let first = NearbyWiFiController(
+            provider: TestNearbyWiFiProvider(), passwordStore: FakePasswordStore(), systemPasswords: unknown)
+        _ = await first.joinWithSavedPassword(home)
+        XCTAssertEqual(unknown.reads, 0)
+
+        let known = FakeSystemPasswords(known: [home.ssid], password: "x")
+        let second = NearbyWiFiController(provider: TestNearbyWiFiProvider(), systemPasswords: known)
+        let result = await second.joinWithSavedPassword(home)
+        XCTAssertEqual(result, .needsPassword)
+        XCTAssertEqual(known.reads, 0)
+    }
+
     @MainActor
     func testFailedJoinUsesConciseState() async {
         let provider = TestNearbyWiFiProvider(associationError: TestError.failed)
@@ -394,6 +462,19 @@ final class NearbyWiFiTests: XCTestCase {
 
 private enum TestError: Error {
     case failed
+}
+
+private final class FakeSystemPasswords: SystemWiFiPasswordReading, @unchecked Sendable {
+    private let lock = NSLock()
+    private let known: Set<String>
+    private let password: String?
+    private var readCount = 0
+
+    init(known: Set<String>, password: String?) { self.known = known; self.password = password }
+
+    var reads: Int { lock.withLock { readCount } }
+    func isKnown(ssid: String) -> Bool { known.contains(ssid) }
+    func password(forSSID ssid: String) -> String? { lock.withLock { readCount += 1; return password } }
 }
 
 private final class FakePasswordStore: WiFiPasswordStoring, @unchecked Sendable {

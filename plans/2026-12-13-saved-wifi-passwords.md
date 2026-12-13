@@ -37,3 +37,13 @@ Unit tests with a fake store (tests never touch the real keychain); red change: 
 - `CWKeychainFindWiFiPassword(.system, ssid)` from an app signed with a team certificate returns the saved password (status 0) after one approval. macOS 27.2.1 asks for an administrator's user name AND password, no Touch ID field in the window; 30 s from request to answer. One network tested, the value was never shown or saved.
 - All 212 saved networks at once: not useful, every entry is its own request (only one was tested).
 - Idea if wanted: a button in the password window, "Use password saved in macOS", never automatic on a click.
+
+## 2.5.0: ask macOS automatically (Jurek's decision, 2026-12-13)
+
+- B1 Click on a secured network without an own entry, but known to macOS: macOS asks for its approval, then Status Ring joins and saves the password after the join worked. The next click joins directly.
+- B2 Declined, failed or wrong: the password window. Asked once per network until Status Ring restarts, so declining never ends in a loop (the approval window closes the popover, so the password window can only open on the next click).
+- B3 Network unknown to macOS, or a build without a team certificate: the password window at once, as in 2.4.1.
+- B4 The password is never logged or shown. The join runs on while the popover is closed.
+
+Progress 2.5.0:
+- Built: 484 tests, 6 skipped, 0 failures; the loop test is red without the "asked once" guard. Installed for the live check. OPEN: B1 live with Jurek, then release.

@@ -78,7 +78,8 @@ final class SystemStatusStore: ObservableObject {
         nearbyWiFiController = NearbyWiFiController(
             provider: nearbyWiFiProvider ?? coreWLAN,
             // An injected provider means a test: never touch the real keychain then.
-            passwordStore: nearbyWiFiProvider == nil ? KeychainWiFiPasswordStore.ifSupported() : nil
+            passwordStore: nearbyWiFiProvider == nil ? KeychainWiFiPasswordStore.ifSupported() : nil,
+            systemPasswords: nearbyWiFiProvider == nil ? SystemWiFiPasswordReader() : nil
         )
         // Creating the service does not load the private framework, `start` does.
         instantHotspotController = InstantHotspotController(

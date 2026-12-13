@@ -139,6 +139,12 @@ protocol WiFiPasswordStoring: Sendable {
     func forget(ssid: String)
 }
 
+/// Passwords macOS saved itself. Reading one opens a macOS approval window and blocks until it is answered.
+protocol SystemWiFiPasswordReading: Sendable {
+    func isKnown(ssid: String) -> Bool
+    func password(forSSID ssid: String) -> String?
+}
+
 enum SavedPasswordJoinResult: Equatable, Sendable {
     /// Nothing saved, or the join with the saved password failed: ask the user.
     case needsPassword
@@ -164,6 +170,9 @@ final class NearbyWiFiController: ObservableObject {
 
     private let provider: any NearbyWiFiProviding
     private let passwordStore: (any WiFiPasswordStoring)?
+    private let systemPasswords: (any SystemWiFiPasswordReading)?
+    /// Asked once per network until the app restarts, or declining would ask again on every click.
+    private var askedSystemFor: Set<String> = []
     private let cacheDuration: TimeInterval
     private let now: () -> Date
     private var lastSuccessfulScanDate: Date?
@@ -173,11 +182,13 @@ final class NearbyWiFiController: ObservableObject {
     init(
         provider: any NearbyWiFiProviding,
         passwordStore: (any WiFiPasswordStoring)? = nil,
+        systemPasswords: (any SystemWiFiPasswordReading)? = nil,
         cacheDuration: TimeInterval = 15,
         now: @escaping () -> Date = Date.init
     ) {
         self.provider = provider
         self.passwordStore = passwordStore
+        self.systemPasswords = systemPasswords
         self.cacheDuration = cacheDuration
         self.now = now
     }
@@ -269,11 +280,25 @@ final class NearbyWiFiController: ObservableObject {
         let ssid = network.ssid
         let saved = await Task.detached { passwordStore.password(forSSID: ssid) }.value
         guard generation == requestGeneration else { return .refused }
-        guard let saved else {
-            state = .idle
-            return .needsPassword
+        if let saved {
+            return await associate(network, password: saved, usesSavedPassword: true) ? .joined : .needsPassword
         }
-        return await associate(network, password: saved, usesSavedPassword: true) ? .joined : .needsPassword
+
+        // Nothing of our own: ask macOS, which shows its approval window. Only useful with a store to keep the answer.
+        if let systemPasswords, askedSystemFor.insert(ssid).inserted {
+            let imported = await Task.detached {
+                systemPasswords.isKnown(ssid: ssid) ? systemPasswords.password(forSSID: ssid) : nil
+            }.value
+            guard generation == requestGeneration else { return .refused }
+            if let imported {
+                guard await associate(network, password: imported, usesSavedPassword: false) else { return .needsPassword }
+                await Task.detached { passwordStore.save(imported, forSSID: ssid) }.value
+                askedSystemFor.remove(ssid)
+                return .joined
+            }
+        }
+        state = .idle
+        return .needsPassword
     }
 
     /// The caller has set `joining` and a new generation.
