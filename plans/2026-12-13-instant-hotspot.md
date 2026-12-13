@@ -157,3 +157,12 @@ Independent review: ISSUES, no blocker, 13 findings (`plans/reports/plan-review-
 **CP1, in progress**
 
 - Changes to the plan: worktrees are made by hand (`git worktree add`), because the session does not run in this repo. Shared types (`InstantHotspotTypes.swift`): `start(onDevices:)` returns false when the API is missing (AC6); the cancel flag of D3 is the task cancellation of `join`; the password hiding of `HotspotCredentials` sits in the shared file, agent A tests it.
+- T1.2 PASS (28 tests, `plans/reports/H-T1.2.md`), T1.1 PASS (30 tests, `plans/reports/H-T1.1.md`). Red changes from section 6 proven for AC1 to AC7, except that the second generation check (after the join phase) has no test that fails without it.
+- Lead review: value limits of bars and battery now live only in the model. Merged on branch `instant-hotspot`, in the worktree `wt-service` of the session scratchpad.
+- Check: full suite 471 tests, 6 skipped, 0 failures; `./build-local.sh --no-install` green. The real framework and CoreWLAN join run through the app code for the first time in the CP2 live check.
+
+**CP1 PASS.**
+
+**CP2, in progress**
+
+- Trap: `build-local.sh` writes the current folder into the app as update source (`CSSourceDir`). The version that gets installed for good must be built in `~/Projects/apps/status-ring`, never in a worktree.

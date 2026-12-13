@@ -211,8 +211,8 @@ final class InstantHotspotService: NSObject, InstantHotspotProviding {
             let device = InstantHotspotDevice(
                 id: id,
                 name: name,
-                battery: battery.flatMap { (0...100).contains($0) ? $0 : nil },
-                bars: bars.map { min(max($0, 0), 4) },
+                battery: InstantHotspotDevice.validBattery(battery),
+                bars: InstantHotspotDevice.clampedBars(bars),
                 networkType: type
             )
             result.append(HotspotDeviceEntry(device: device, raw: raw))
