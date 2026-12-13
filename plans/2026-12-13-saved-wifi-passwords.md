@@ -47,3 +47,6 @@ Unit tests with a fake store (tests never touch the real keychain); red change: 
 
 Progress 2.5.0:
 - Built: 484 tests, 6 skipped, 0 failures; the loop test is red without the "asked once" guard. Installed for the live check. OPEN: B1 live with Jurek, then release.
+- B1 live PASS (Jurek: approved once, joined, second click without any window). Declining (B2) was not tried live, unit tests only. Released as v2.5.0.
+
+**Done.**
