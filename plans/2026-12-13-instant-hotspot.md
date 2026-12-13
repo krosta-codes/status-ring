@@ -190,4 +190,6 @@ Independent review: ISSUES, no blocker, 13 findings (`plans/reports/plan-review-
 
 - Go for push to `main` and the public release 2.4.0: Jurek in the chat.
 - Found by Jurek, not new in 2.4.0: secured networks ask for the password on every join from the panel. Known networks are readable (`CWInterface.configuration().networkProfiles`), but `associate` needs the password and reading the saved one makes macOS ask the user. Noted in README; a fix is a separate decision.
+- Release v2.4.0 is public, tag and `main` at the same commit. `/Applications/StatusRing.app` is 2.4.0, built from the real repo folder. `check.py`: only the known SHOULD about a tests/ folder. Idle with the popover closed, 30 s: 0.1 % CPU, no power assertion.
 
+**CP3 PASS. Plan done.** Open idea, not part of this plan: remember Wi-Fi passwords so known networks join without asking.
