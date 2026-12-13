@@ -180,7 +180,9 @@ final class HotspotJoinCancelFlag: @unchecked Sendable {
 /// Retry and cancel logic of a hotspot join, free of CoreWLAN so it can be tested.
 /// `scan` returns the strongest matching network, nil when none is visible; a throw counts as a failed attempt.
 struct HotspotJoinAttempt<Network> {
-    var attempts = 5
+    /// macOS answers an app's scan from its cache when the last live scan is less than 10 s old, and the
+    /// panel scans when it opens. The attempts must span more than that, or no scan ever sees the new hotspot.
+    var attempts = 10
     var delay: TimeInterval = 2
     let scan: () throws -> Network?
     let associate: (Network) throws -> Void

@@ -354,11 +354,27 @@ final class InstantHotspotServiceTests: XCTestCase {
 
     func testJoinNeverFound() {
         let log = JoinLog()
-        XCTAssertThrowsError(try attempt(scans: [nil, nil, nil, nil, nil], log: log).run()) {
+        XCTAssertThrowsError(try attempt(scans: Array(repeating: nil, count: 10), log: log).run()) {
             XCTAssertEqual($0 as? InstantHotspotError, .networkNotFound)
         }
-        XCTAssertEqual(log.events.filter { $0 == "scan" }.count, 5)
-        XCTAssertEqual(log.events.filter { $0 == "wait" }.count, 4)
+        XCTAssertEqual(log.events.filter { $0 == "scan" }.count, 10)
+        XCTAssertEqual(log.events.filter { $0 == "wait" }.count, 9)
+    }
+
+    /// macOS answers from its cache until 10 s after the app's last live scan. Worst case: the panel
+    /// scanned right before the join, so only a scan at 10 s or later sees the new hotspot.
+    func testJoinOutlastsTheSystemScanThrottle() {
+        var clock: TimeInterval = 0
+        var associated = false
+        let attempt = HotspotJoinAttempt<String>(
+            scan: { clock >= 10 ? "hotspot" : nil },
+            associate: { _ in associated = true },
+            wait: { clock += $0 },
+            isCancelled: { false }
+        )
+        XCTAssertNoThrow(try attempt.run())
+        XCTAssertTrue(associated)
+        XCTAssertLessThan(clock, 25, "must fit into the join limit")
     }
 
     func testJoinCancelBeforeScan() {
