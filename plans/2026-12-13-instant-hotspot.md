@@ -144,4 +144,16 @@ Independent review: ISSUES, no blocker, 13 findings (`plans/reports/plan-review-
 - T0.1 PASS on unchanged code: `./run-tests.sh` 413 tests, 6 skipped, 0 failures; `./build-local.sh --no-install` built 2.3.1, signed with certificate; browse check lists the iPhone after 0.02 s; `screencapture`, `top` and `check.py` run (`check.py` notes only SHOULD: no tests/ dir).
 - Log filter confirmed: the client process itself logs "Started browsing" and "Stopped browsing" (subsystem `com.apple.sharing`, category `Tethering`), so the filter from section 6 fits.
 - T0.2b PASS: from the signed bundle, opened with `open`, the phone shows up after 0.09 s, callback off main, no Bluetooth or Local Network status needed by the script; only Location was asked (for the Wi-Fi name) and is allowed. Evidence: `plans/reports/spike-instant-hotspot/bundle-browse-output.txt`.
-- T0.2 and T0.3: `connect.swift` is built (`build-connect.sh`), NOT run yet. Waits for Jurek's go. Start: `open plans/reports/spike-instant-hotspot/build/HotspotSpike.app --args connect`, result in `connect-output.txt`. Added to the plan: at the end the script power cycles Wi-Fi once so the Mac goes back to a known network.
+- T0.2 and T0.3 PASS (Jurek's go in the chat). Evidence: `plans/reports/spike-instant-hotspot/connect-output.txt`. Enable works without an entitlement, from a signed bundle.
+  - Phone listed 0.46 s after start (no Wi-Fi at that moment). Attempt 1 failed after 6.9 s with `RPErrorDomain -71143`, attempt 2 succeeded after 7.1 s. Scan 1 found the network (4.3 s), `associate` 0.7 s, IP 1.2 s later. Start to joined: 20.6 s.
+  - D2 final: block arguments are `(SFRemoteHotspotInfo, NSError)`, exactly one is non-nil, called off the main thread. `name`, `password`, `channel` exist.
+  - D3 final: 5 scans with 2 s between them is enough (the first hit). D4 final: 2 enable attempts, needed in practice; 35 s and 25 s limits leave room (14 s and 6 s used).
+  - D7 final: SSID equals `deviceName`, raw and normalised.
+  - The hotspot survives `stopBrowsing` (checked 5 s later).
+  - Surprise: after the Wi-Fi power cycle macOS rejoined the hotspot, not the earlier Wi-Fi. A power cycle does not bring the Mac back; Jurek picks the Wi-Fi by hand.
+
+**CP0 PASS.**
+
+**CP1, in progress**
+
+- Changes to the plan: worktrees are made by hand (`git worktree add`), because the session does not run in this repo. Shared types (`InstantHotspotTypes.swift`): `start(onDevices:)` returns false when the API is missing (AC6); the cancel flag of D3 is the task cancellation of `join`; the password hiding of `HotspotCredentials` sits in the shared file, agent A tests it.

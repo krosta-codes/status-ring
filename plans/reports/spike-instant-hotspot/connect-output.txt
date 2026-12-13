@@ -1,0 +1,25 @@
++0.21s mode connect, macOS Version 27.2.1 (Build 26B131)
++0.21s location status 3 (0 = not asked, 3 = allowed)
++0.22s before: SSID readable=true, IP present=true
++0.46s disassociated
++0.46s browsing started
++0.46s devices: 1, main thread=false
++0.46s first device after 0.46 s
++0.46s enable attempt 1
++0.54s devices: 1, main thread=false
++7.40s enable 1 answered after 6.93 s, main thread=false
++7.40s   arg1 class nil, arg2 class NSError
++7.40s   error RPErrorDomain -71143
++7.40s enable attempt 2
++14.46s enable 2 answered after 7.06 s, main thread=false
++14.46s   arg1 class SFRemoteHotspotInfo, arg2 class nil
++14.46s   password: yes, channel 1
++14.46s   name equals deviceName: raw=true normalized=true
++18.72s scan 1: 1 networks, ssid readable=true
++19.39s associate returned ok
++20.63s read back: IP 172.20.10.x=true, IsExpensive=true, SSID readable=true, SSID equals name=true
++20.63s browsing stopped
++25.65s 5 s after stopBrowsing: still on hotspot=true
++25.65s Wi-Fi power cycle: return to a known network
++37.52s after power cycle: IP present, hotspot=true
++37.52s done
