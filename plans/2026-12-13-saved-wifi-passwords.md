@@ -31,3 +31,9 @@ Unit tests with a fake store (tests never touch the real keychain); red change: 
 
 - Live with Jurek: A1 PASS (typed once, then joined without the window). A5 PASS: a new build from the repo folder (different CDHash) joined with the password saved by the earlier build. A2 with a really wrong password was not provoked live, it is covered by unit tests only.
 - Released as v2.4.1.
+
+## Import from macOS, tried 2026-12-13 (not built)
+
+- `CWKeychainFindWiFiPassword(.system, ssid)` from an app signed with a team certificate returns the saved password (status 0) after one approval. macOS 27.2.1 asks for an administrator's user name AND password, no Touch ID field in the window; 30 s from request to answer. One network tested, the value was never shown or saved.
+- All 212 saved networks at once: not useful, every entry is its own request (only one was tested).
+- Idea if wanted: a button in the password window, "Use password saved in macOS", never automatic on a click.
