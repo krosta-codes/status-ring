@@ -111,3 +111,35 @@ Task T0.2 of `plans/2026-12-08-click-toggles-bluetooth-airpods.md`. Research onl
 2. Conversation Awareness helper: needs `DYLD_INSERT_LIBRARIES`, which a notarized hardened-runtime build allows only with the `allow-dyld-environment-variables` entitlement on the helper. Decide if Jurek accepts that for a helper that forges one entitlement answer for itself only (status-trio's comment: it forges only that one key). If not, ship listening mode without Conversation Awareness.
 3. AirPlay: expect "no inline listing". Record in D6b and the README.
 4. Per-device listener lifetime (D9): subscribe only while the output panel is open.
+
+## Instant Hotspot (2026-12-13)
+
+For `plans/2026-12-13-instant-hotspot.md`. Sources: a local read-only spike on macOS 27.2.1 (`plans/reports/spike-instant-hotspot/`), strings of Apple's own binaries, source read on GitHub (nothing from there was run). REA was not used: `Sharing.framework` exists only inside the dyld shared cache, and runtime introspection plus the read sources answered the questions.
+
+### How Apple does it
+
+- Discovery: `SFRemoteHotspotSession` in the private `Sharing.framework` talks XPC to `sharingd`. `Wi-Fi.appex` (System Settings) uses the same class ("Start instant hotspot browsing", "Associating to instant hotspot: %@").
+- Connect, from the log strings in `airportd`: enable the phone's hotspot, scan for the returned network, retry after a delay when it is not visible yet ("Failed to scan for hotspot network, ... %i attempts left, retrying in %dms"), then associate.
+- `airportd` has its own hotspot calls (`__browseForHotspots...`, `__connectToHotspot`). omacchiato's source comment says these need Apple entitlements; not tested here. `sharingd` answers without one (tested here: browsing).
+- Network type labels: exported C function `SFHotspotNetworkTypeString(UInt8)`. Output on 27.2.1: 0 None, 1 1x, 2 GPRS, 3 EDGE, 4 3G, 5 HSDPA, 6 4G, 7 LTE, 8 5G, 9 and up Unknown.
+- The furiousMAC protocol notes list signal bars as 0 to 4 (their own example shows 5, so clamp).
+
+### Projects
+
+| Project | License | Browse | Connect | Worth taking |
+|---|---|---|---|---|
+| fanglinwei/Combo `Combo/Network/HotspotControl.swift` | MIT | yes | not in this file | Strict value parsing, injectable session factory, ignores callbacks of an old session |
+| bestutsengineer/caffeine `Sources/HotspotWorker.swift` | MIT | yes | `enableRemoteHotspotForDevice:`, then CoreWLAN scan and associate | Swift block passed through `perform`, scan retry, associate without a subprocess |
+| EEvan00/Glance `Sources/HotspotBridge/HotspotBridge.m` | Apache-2.0 | yes | `enableRemoteHotspotForDevice:`, then CoreWLAN, up to 4 attempts | Generation counter that cancels a stale join |
+| TheOriUHD/Tether `Sources/HotspotBridge.m` | MIT | yes | `enableHotspotForDevice:` | Nothing extra (subclasses the private class) |
+| wicksipedia/omacchiato `helper/bar/Network.swift` | MIT | yes | `enableHotspotForDevice:`, then `networksetup` | Avoid: the hotspot password is a process argument, visible in `ps` |
+| samihalawa/mac-auto-hotspot `Sources/main.m` | MIT | yes | same, up to 3 enable attempts | Its note that the Bluetooth link to the phone often fails on the first try. Avoid: password as process argument, 5 s timer |
+| jackson-storm/DynamicNotch | GPL-3.0 | yes | no | Ideas only, no code (Status Ring is MIT) |
+
+### The two connect calls
+
+Read from a decompiled iOS 18.2 `Sharing.framework`; the method signatures on macOS 27.2.1 match, the block arguments still need the live check in CP0.
+
+- `enableRemoteHotspotForDevice:withCompletionHandler:` calls back `(SFRemoteHotspotInfo?, NSError?)`; info has `name`, `password`, `channel`. Without an XPC connection it calls back with an error. **Use this one.**
+- `enableHotspotForDevice:withCompletionHandler:` calls back `(name, password, error)` and never calls back when there is no XPC connection.
+- Both need a session that is browsing: `startBrowsing` creates the XPC connection, so `stopBrowsing` must wait until a running enable has answered.

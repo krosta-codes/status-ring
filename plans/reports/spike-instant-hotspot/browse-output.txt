@@ -1,0 +1,11 @@
++0.01s main=0 count=1
+  deviceName = J Dog (NSTaggedPointerString)
+  model = iPhone14,5 (__NSCFConstantString)
+  batteryLife = 75 (__NSCFNumber)
+  signalStrength = 2 (__NSCFNumber)
+  networkType = 8 (__NSCFNumber)
+  group = 1 (__NSCFNumber)
+  hasDuplicates = 0 (__NSCFBoolean)
+  deviceIdentifier: isString=true empty=false
+  description: network type: 5G
+stopped
