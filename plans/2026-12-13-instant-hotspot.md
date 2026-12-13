@@ -177,4 +177,9 @@ Independent review: ISSUES, no blocker, 13 findings (`plans/reports/plan-review-
   - D3 changed: up to 10 scans with 2 s between them (18 s of waiting), so at least one live scan always falls into the join. The 25 s limit of the join phase stays.
 - AC5 click outside: Jurek closed the panel at 18:21:14, "Stopped browsing" in the log. All three ways PASS.
 - Reading logs: use `/usr/bin/log`, in zsh `log` is a built-in command and returns nothing useful.
+- Scan fix built: new test `testJoinOutlastsTheSystemScanThrottle`, red with 5 attempts, green with 10. Full suite 476 tests, 6 skipped, 0 failures.
+- AC1 PASS from a regular Wi-Fi: phone listed at the first look after opening, 5G, bars, battery. (Comparison screenshot with the macOS menu not made.)
+- AC2 and AC3 PASS, run 2 (18:24): 20 s from click to an IP in 172.20.10.x, no password prompt, IsExpensive TRUE, chain link in the glyph, one current row (`cp5/live-join-before-during-after.png`).
+- AC7: 5641 log lines of the app during the join, none mentions a password; no child process, so no process argument. The log was searched for the word, not for the value itself (the value is not read on purpose).
+- OPEN, needs Jurek: AC4 with the phone out of reach; normal use (regular Wi-Fi, Wi-Fi off and on, Bluetooth panel, volume).
 
