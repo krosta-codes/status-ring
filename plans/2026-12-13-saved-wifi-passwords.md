@@ -29,3 +29,5 @@ Unit tests with a fake store (tests never touch the real keychain); red change: 
 - Built on branch `instant-hotspot`: store, controller, view, signing order, README. Full suite 480 tests, 6 skipped, 0 failures; the save test is red without the save. Build 2.4.1 is signed with a team ID. Not tested yet: the real store inside the app, and which error code a wrong password gives on this macOS.
 - OPEN, needs Jurek: go for the install (new signature, macOS asks for the permissions again), then A1 and A5 live. Release after that.
 
+- Live with Jurek: A1 PASS (typed once, then joined without the window). A5 PASS: a new build from the repo folder (different CDHash) joined with the password saved by the earlier build. A2 with a really wrong password was not provoked live, it is covered by unit tests only.
+- Released as v2.4.1.
