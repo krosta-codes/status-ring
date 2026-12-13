@@ -182,4 +182,12 @@ Independent review: ISSUES, no blocker, 13 findings (`plans/reports/plan-review-
 - AC2 and AC3 PASS, run 2 (18:24): 20 s from click to an IP in 172.20.10.x, no password prompt, IsExpensive TRUE, chain link in the glyph, one current row (`cp5/live-join-before-during-after.png`).
 - AC7: 5641 log lines of the app during the join, none mentions a password; no child process, so no process argument. The log was searched for the word, not for the value itself (the value is not read on purpose).
 - OPEN, needs Jurek: AC4 with the phone out of reach; normal use (regular Wi-Fi, Wi-Fi off and on, Bluetooth panel, volume).
+- Last live round done by Jurek, answer "yes worked" to all five steps: join a regular Wi-Fi from the panel, Wi-Fi off and on, Bluetooth panel and volume, phone out of reach (AC4).
+
+**CP2 PASS.** AC1 to AC8 done.
+
+**CP3, in progress**
+
+- Go for push to `main` and the public release 2.4.0: Jurek in the chat.
+- Found by Jurek, not new in 2.4.0: secured networks ask for the password on every join from the panel. Known networks are readable (`CWInterface.configuration().networkProfiles`), but `associate` needs the password and reading the saved one makes macOS ask the user. Noted in README; a fix is a separate decision.
 
