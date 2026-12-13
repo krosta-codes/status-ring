@@ -166,3 +166,10 @@ Independent review: ISSUES, no blocker, 13 findings (`plans/reports/plan-review-
 **CP2, in progress**
 
 - Trap: `build-local.sh` writes the current folder into the app as update source (`CSSourceDir`). The version that gets installed for good must be built in `~/Projects/apps/status-ring`, never in a worktree.
+- T2.1 PASS (`plans/reports/H-T2.1.md`, rendered states in `plans/reports/cp5/`). Lead review: an old error line is now cleared when the panel opens again. Full suite 475 tests, 6 skipped, 0 failures; both builds green.
+- Test build installed from the worktree for the live check. It must be replaced by the CP3 build from the real repo folder.
+- Live so far, Mac already on the hotspot, operated through accessibility elements by name (no coordinates):
+  - AC3 PASS: one row, checkmark, "5G, 2 of 4 bars, battery 50 percent", not listed under Nearby Networks (`cp5/live-joined-row.png`; full screenshots stay out of the repo, they show neighbours' network names).
+  - AC5 partly: "Stopped browsing" after the back button and after a click on the glyph. Click outside: OPEN.
+- OPEN, needs Jurek: AC1 and AC2 from another Wi-Fi, AC4 with the phone out of reach, AC5 click outside, AC7 log check during a join, normal use (regular Wi-Fi, Wi-Fi off and on).
+
