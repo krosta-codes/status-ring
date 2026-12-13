@@ -368,7 +368,11 @@ struct NearbyWiFiPanelView: View {
             Task { _ = await statusStore.joinNearbyWiFi(network, password: nil) }
         case .personal:
             password = ""
-            passwordNetwork = network
+            Task {
+                if await statusStore.joinNearbyWiFiWithSavedPassword(network) == .needsPassword {
+                    passwordNetwork = network
+                }
+            }
         case .enterprise, .unsupported:
             onOpenSettings()
         }

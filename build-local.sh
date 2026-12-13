@@ -34,8 +34,10 @@ $PB -c "Add :CSSourceDir string $PWD" "$APP/Contents/Info.plist"
 # "Local Signing" or "Local Code Signing" works (README, Install), or set STATUSRING_SIGN_IDENTITY.
 IDS="$(security find-identity -p codesigning 2>/dev/null || true)"
 pick() { print -r -- "$IDS" | grep -E "\"$1\"" | awk '{print $2; exit}'; }
-# Order: explicit name, the identity older builds used (keeps existing grants), any "... Local (Code) Signing".
+# Order: explicit name, a valid Apple Development certificate (its team ID lets later builds read the saved Wi-Fi
+# passwords in the keychain), the identity older builds used, any "... Local (Code) Signing".
 IDENTITY="$( { [[ -n "${STATUSRING_SIGN_IDENTITY:-}" ]] && pick "$STATUSRING_SIGN_IDENTITY"; } || true)"
+[[ -n "$IDENTITY" ]] || IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | grep '"Apple Development: ' | awk '{print $2; exit}' || true)"
 [[ -n "$IDENTITY" ]] || IDENTITY="$(pick "DuoBar Local Signing" || true)"
 [[ -n "$IDENTITY" ]] || IDENTITY="$(pick ".*Local (Code )?Signing" || true)"
 codesign --force --sign "${IDENTITY:--}" --entitlements DuoBar/DuoBar.entitlements "$APP"

@@ -46,7 +46,7 @@ My menu bar had a battery icon, a Wi-Fi icon, a volume icon and a system monitor
 
 2. Popover › Settings › **Launch Status Ring at login**.
 
-3. Optional, saves re-granting Location and Bluetooth after every update: create a local signing certificate once. Keychain Access › Certificate Assistant › Create a Certificate…, name `<Your name> Local Signing`, Identity Type "Self-Signed Root", Certificate Type "Code Signing". Run `install.sh` again.
+3. Optional, saves re-granting Location and Bluetooth after every update: an "Apple Development" certificate from Xcode is used if you have one (it also lets Status Ring remember Wi-Fi passwords). Otherwise create a local signing certificate once. Keychain Access › Certificate Assistant › Create a Certificate…, name `<Your name> Local Signing`, Identity Type "Self-Signed Root", Certificate Type "Code Signing". Run `install.sh` again.
 
 4. Optional, for the Low Power Mode switch on the Battery icon: allow exactly the two `pmset` commands without a password (you type your password once):
 
@@ -90,6 +90,7 @@ Needs Xcode in `/Applications` (the build itself does not). The script sets `DEV
 |---|---|
 | Battery, network, audio, system stats | read locally, never sent anywhere |
 | Wi-Fi name (Location permission) | used for display only |
+| Wi-Fi password you type | your login keychain, only after the join worked; never logged |
 | App audio | processed live on this Mac, never recorded or sent |
 | Update check | one request to api.github.com, no data about you |
 
@@ -110,7 +111,7 @@ Needs Xcode in `/Applications` (the build itself does not). The script sets `DEV
 - Private APIs: Bluetooth on/off uses `IOBluetoothPreferenceSetControllerPowerState` (the call blueutil uses), Listening Mode uses the AirPods' CoreAudio properties `lstm`/`lsms`. A future macOS can break either; the switch then reports that it is unavailable instead of crashing.
 - Instant Hotspot uses `SFRemoteHotspotSession` from Apple's private `Sharing.framework`. If a future macOS drops it, the phone rows stay away and the rest of the Wi-Fi panel works as before. The hotspot password is used once for the join, never logged or stored by Status Ring.
 - Joining a hotspot can take 10 seconds longer than you expect: macOS allows an app one real Wi-Fi scan per 10 seconds, and opening the panel uses one.
-- Secured networks ask for their password on every join from Status Ring, also when macOS knows them. The macOS Wi-Fi menu does not.
+- Wi-Fi passwords: macOS does not share its saved ones with other apps, so Status Ring asks once per network and, after a successful join, keeps the password in its own login keychain entry (`com.jurek.statusring.wifi`). Delete entries in Keychain Access. This needs a build signed with an "Apple Development" certificate (free, Xcode › Settings › Accounts › Manage Certificates); with other certificates macOS locks the entry to one exact build, so those builds save nothing and ask on every join.
 - Conversation Awareness is not offered: macOS only lets entitled Apple apps change it. It stays in the macOS Sound menu.
 - AirPlay speakers cannot be listed by third-party apps on macOS 27 (the discovery API returns nothing), so **AirPlay…** hands over to the macOS Sound menu. A selected AirPlay device then shows up in the list like any other output.
 - Energy: the search for iPhones runs only while the Wi-Fi panel is open, or until a started join ends.

@@ -132,6 +132,21 @@ protocol NearbyWiFiProviding: Sendable {
     func associate(networkID: String, password: String?) async throws
 }
 
+/// Passwords the user typed for a join that worked. Calls may block shortly, so use them off main.
+protocol WiFiPasswordStoring: Sendable {
+    func password(forSSID ssid: String) -> String?
+    func save(_ password: String, forSSID ssid: String)
+    func forget(ssid: String)
+}
+
+enum SavedPasswordJoinResult: Equatable, Sendable {
+    /// Nothing saved, or the join with the saved password failed: ask the user.
+    case needsPassword
+    case joined
+    /// Another request is running, nothing happened.
+    case refused
+}
+
 enum NearbyWiFiState: Equatable, Sendable {
     case idle
     case scanning
@@ -148,6 +163,7 @@ final class NearbyWiFiController: ObservableObject {
     private(set) var hasRequestedScan = false
 
     private let provider: any NearbyWiFiProviding
+    private let passwordStore: (any WiFiPasswordStoring)?
     private let cacheDuration: TimeInterval
     private let now: () -> Date
     private var lastSuccessfulScanDate: Date?
@@ -156,10 +172,12 @@ final class NearbyWiFiController: ObservableObject {
 
     init(
         provider: any NearbyWiFiProviding,
+        passwordStore: (any WiFiPasswordStoring)? = nil,
         cacheDuration: TimeInterval = 15,
         now: @escaping () -> Date = Date.init
     ) {
         self.provider = provider
+        self.passwordStore = passwordStore
         self.cacheDuration = cacheDuration
         self.now = now
     }
@@ -230,9 +248,37 @@ final class NearbyWiFiController: ObservableObject {
         guard !isBusy else { return false }
 
         requestGeneration &+= 1
+        state = .joining(networkID: network.id)
+        let joined = await associate(network, password: password, usesSavedPassword: false)
+        if joined, network.security.requiresPassword, let password, let passwordStore {
+            let ssid = network.ssid
+            await Task.detached { passwordStore.save(password, forSSID: ssid) }.value
+        }
+        return joined
+    }
+
+    /// Joins with the password saved from an earlier join. The state is `joining` from the first moment,
+    /// so a second click during the keychain read is refused.
+    func joinWithSavedPassword(_ network: NearbyWiFiNetwork) async -> SavedPasswordJoinResult {
+        guard !isBusy, !network.isCurrent else { return .refused }
+        guard network.security.requiresPassword, let passwordStore else { return .needsPassword }
+
+        requestGeneration &+= 1
         let generation = requestGeneration
         state = .joining(networkID: network.id)
+        let ssid = network.ssid
+        let saved = await Task.detached { passwordStore.password(forSSID: ssid) }.value
+        guard generation == requestGeneration else { return .refused }
+        guard let saved else {
+            state = .idle
+            return .needsPassword
+        }
+        return await associate(network, password: saved, usesSavedPassword: true) ? .joined : .needsPassword
+    }
 
+    /// The caller has set `joining` and a new generation.
+    private func associate(_ network: NearbyWiFiNetwork, password: String?, usesSavedPassword: Bool) async -> Bool {
+        let generation = requestGeneration
         do {
             try await provider.associate(
                 networkID: network.id,
@@ -242,11 +288,21 @@ final class NearbyWiFiController: ObservableObject {
             state = .success(networkID: network.id)
             return true
         } catch {
+            if usesSavedPassword, Self.isPasswordError(error), let passwordStore {
+                let ssid = network.ssid
+                await Task.detached { passwordStore.forget(ssid: ssid) }.value
+            }
             guard generation == requestGeneration else { return false }
             state = .failure(message: localized("Unable to Join"))
             await performPendingRefreshIfNeeded()
             return false
         }
+    }
+
+    /// CoreWLAN: challenge failure, key rejected by the access point, WPA handshake timed out.
+    private static func isPasswordError(_ error: Error) -> Bool {
+        let error = error as NSError
+        return error.domain == "com.apple.coreWLAN.error" && [-3912, -3924, -3925].contains(error.code)
     }
 
     func invalidatePendingRequests() {

@@ -34,6 +34,7 @@ Class: public · Mac · AI: no · rung 2
 - Instant Hotspot: never call `stopBrowsing` during a join, it ends the XPC connection the enable needs; `InstantHotspotController` defers it. Check `responds(to:)` before every private selector or key.
 - macOS gives an app one live Wi-Fi scan per 10 s and answers from its cache in between (`airportd` log). Retries that look for a new network must span more than 10 s.
 - `build-local.sh` writes its own folder into the app as update source: never install for good from a worktree. In zsh call `/usr/bin/log`, `log` is a built-in.
+- Keychain: an entry written by a self-signed build is locked to that exact build (`cdhash` partition); only a team ID certificate survives updates. Newer builds can update but not delete. `kSecUseAuthenticationUIFail` does not stop permission windows for login keychain entries, `SecKeychainSetUserInteractionAllowed(false)` does. Details: `plans/2026-12-13-saved-wifi-passwords.md`.
 - Popover height is fixed at open (`MenuBarController` `fittingSize`): long lists scroll; keep must-see controls outside the scroll view.
 
 ## Verify
@@ -42,4 +43,4 @@ Class: public · Mac · AI: no · rung 2
 ./run-tests.sh
 ```
 
-Needs Xcode in `/Applications` (sets `DEVELOPER_DIR` itself). Last run: 476 tests, 6 skipped, 0 failures. One class: `./run-tests.sh AppAudioTests`. Log in `build/xctest.log`.
+Needs Xcode in `/Applications` (sets `DEVELOPER_DIR` itself). Last run: 480 tests, 6 skipped, 0 failures. One class: `./run-tests.sh AppAudioTests`. Log in `build/xctest.log`.

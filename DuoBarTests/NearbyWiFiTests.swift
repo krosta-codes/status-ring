@@ -212,6 +212,79 @@ final class NearbyWiFiTests: XCTestCase {
         XCTAssertEqual(password, "secret")
     }
 
+    // MARK: Saved passwords
+
+    @MainActor
+    func testPasswordIsSavedOnlyAfterASuccessfulJoinAndThenUsed() async {
+        let store = FakePasswordStore()
+        let home = network(id: "home", security: .personal)
+        let failing = NearbyWiFiController(
+            provider: TestNearbyWiFiProvider(associationError: TestError.failed), passwordStore: store)
+        _ = await failing.join(home, password: "typo")
+        XCTAssertTrue(store.saved.isEmpty)
+
+        let provider = TestNearbyWiFiProvider()
+        let controller = NearbyWiFiController(provider: provider, passwordStore: store)
+        let first = await controller.joinWithSavedPassword(home)
+        XCTAssertEqual(first, .needsPassword)
+        XCTAssertEqual(controller.state, .idle)
+        let joined = await controller.join(home, password: "secret")
+        XCTAssertTrue(joined)
+        XCTAssertEqual(store.saved, [home.ssid: "secret"])
+
+        let second = await controller.joinWithSavedPassword(home)
+        XCTAssertEqual(second, .joined)
+        let used = await provider.lastPassword
+        let calls = await provider.associationCallCount
+        XCTAssertEqual(used, "secret")
+        XCTAssertEqual(calls, 2)
+    }
+
+    @MainActor
+    func testRejectedSavedPasswordIsForgottenAndAskedAgain() async {
+        let home = network(id: "home", security: .personal)
+        for (error, isForgotten) in [
+            (NSError(domain: "com.apple.coreWLAN.error", code: -3924), true),
+            (NSError(domain: "com.apple.coreWLAN.error", code: -3905), false),
+            (NSError(domain: "other", code: -3924), false)
+        ] {
+            let store = FakePasswordStore([home.ssid: "old"])
+            let controller = NearbyWiFiController(
+                provider: TestNearbyWiFiProvider(associationError: error), passwordStore: store)
+            let result = await controller.joinWithSavedPassword(home)
+            XCTAssertEqual(result, .needsPassword)
+            XCTAssertEqual(controller.state, .failure(message: localized("Unable to Join")))
+            XCTAssertEqual(store.saved.isEmpty, isForgotten, "\(error.domain) \(error.code)")
+        }
+    }
+
+    @MainActor
+    func testSecondClickDuringASavedPasswordJoinIsRefused() async {
+        let provider = TestNearbyWiFiProvider(suspendAssociation: true)
+        let home = network(id: "home", security: .personal)
+        let controller = NearbyWiFiController(provider: provider, passwordStore: FakePasswordStore([home.ssid: "secret"]))
+        let first = Task { await controller.joinWithSavedPassword(home) }
+        await provider.waitUntilAssociationStarted()
+        let second = await controller.joinWithSavedPassword(home)
+        XCTAssertEqual(second, .refused)
+        await provider.resumeAssociation()
+        let result = await first.value
+        XCTAssertEqual(result, .joined)
+    }
+
+    @MainActor
+    func testWithoutAStoreEveryJoinAsksAndOpenNetworksSaveNothing() async {
+        let home = network(id: "home", security: .personal)
+        let controller = NearbyWiFiController(provider: TestNearbyWiFiProvider())
+        let result = await controller.joinWithSavedPassword(home)
+        XCTAssertEqual(result, .needsPassword)
+
+        let store = FakePasswordStore()
+        let open = NearbyWiFiController(provider: TestNearbyWiFiProvider(), passwordStore: store)
+        _ = await open.join(network(id: "open", security: .open), password: "must-not-save")
+        XCTAssertTrue(store.saved.isEmpty)
+    }
+
     @MainActor
     func testFailedJoinUsesConciseState() async {
         let provider = TestNearbyWiFiProvider(associationError: TestError.failed)
@@ -321,6 +394,18 @@ final class NearbyWiFiTests: XCTestCase {
 
 private enum TestError: Error {
     case failed
+}
+
+private final class FakePasswordStore: WiFiPasswordStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var passwords: [String: String]
+
+    init(_ passwords: [String: String] = [:]) { self.passwords = passwords }
+
+    var saved: [String: String] { lock.withLock { passwords } }
+    func password(forSSID ssid: String) -> String? { lock.withLock { passwords[ssid] } }
+    func save(_ password: String, forSSID ssid: String) { lock.withLock { passwords[ssid] = password } }
+    func forget(ssid: String) { lock.withLock { passwords[ssid] = nil } }
 }
 
 private actor TestNearbyWiFiProvider: NearbyWiFiProviding {

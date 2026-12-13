@@ -75,7 +75,11 @@ final class SystemStatusStore: ObservableObject {
         self.laptopRingModeController = resolvedLaptopRingModeController
         // One CoreWLAN provider serves scan and join (D10): both run on its queue and never overlap.
         let coreWLAN = CoreWLANNearbyWiFiProvider()
-        nearbyWiFiController = NearbyWiFiController(provider: nearbyWiFiProvider ?? coreWLAN)
+        nearbyWiFiController = NearbyWiFiController(
+            provider: nearbyWiFiProvider ?? coreWLAN,
+            // An injected provider means a test: never touch the real keychain then.
+            passwordStore: nearbyWiFiProvider == nil ? KeychainWiFiPasswordStore.ifSupported() : nil
+        )
         // Creating the service does not load the private framework, `start` does.
         instantHotspotController = InstantHotspotController(
             provider: hotspotProvider ?? InstantHotspotService(),
@@ -468,6 +472,16 @@ final class SystemStatusStore: ObservableObject {
         networkService.refresh()
         await nearbyWiFiController.refresh()
         return true
+    }
+
+    /// Click on a secured network: use the password saved from an earlier join, if there is one.
+    func joinNearbyWiFiWithSavedPassword(_ network: NearbyWiFiNetwork) async -> SavedPasswordJoinResult {
+        guard !instantHotspotController.isJoining else { return .refused }
+        let result = await nearbyWiFiController.joinWithSavedPassword(network)
+        guard result == .joined else { return result }
+        networkService.refresh()
+        await nearbyWiFiController.refresh()
+        return result
     }
 
     // MARK: Instant Hotspot

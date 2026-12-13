@@ -17,7 +17,7 @@ if ! xcode-select -p >/dev/null 2>&1; then
 fi
 ok "Command Line Tools"
 
-if security find-identity -p codesigning 2>/dev/null | grep -qE '"'"${STATUSRING_SIGN_IDENTITY:-.*Local (Code )?Signing}"'"'; then
+if security find-identity -p codesigning 2>/dev/null | grep -qE '"'"${STATUSRING_SIGN_IDENTITY:-(.*Local (Code )?Signing|Apple Development: .*)}"'"'; then
   ok "signing certificate found"
 else
   warn "no local signing certificate: macOS asks for Location/Bluetooth again after every rebuild (README, Install, step 3)."

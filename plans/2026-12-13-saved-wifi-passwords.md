@@ -1,0 +1,31 @@
+# Remember Wi-Fi passwords typed in the panel
+
+Status Ring 2.4.0 -> 2.4.1. Jurek's yes in the chat, 2026-12-13.
+
+## Goal and done
+
+Joining a secured network from the panel asks for the password once; later clicks join directly.
+
+- A1 After a successful join with a typed password, the next click on that network joins without the window.
+- A2 The saved password no longer works, or the join fails: the password window opens with the error line. A clear password error also forgets the saved one; a successful new one replaces it.
+- A3 Passwords live only in Status Ring's own login keychain entries (service `com.jurek.statusring.wifi`, account = network name), never in defaults, logs or published state. The Instant Hotspot password is not saved.
+- A4 A keychain access never opens a macOS permission window; a refused access counts as "nothing saved".
+- A5 Still works after an app update (new build).
+- A6 Builds without an Apple team certificate behave as in 2.4.0.
+
+## Decisions
+
+- Measured with dummy entries (two builds, system windows blocked): a self-signed certificate ties an entry to the exact build (`cdhash` partition). The next build can neither read (-25293), delete (-25244) nor replace (-25299) it. Signed with an Apple Development certificate (team ID) a newer build reads and updates silently; only delete fails. Another app cannot read it.
+- So: the store is on only when the running app has a team ID, saves by update first and add second, and forgets by delete, else by emptying the entry.
+- `build-local.sh` prefers a valid "Apple Development" certificate. Changing the signature makes macOS ask once more for Location, Bluetooth, Accessibility and System Audio Recording: needs Jurek's go before the install.
+- `associate(password: nil)` for known networks is not used: Apple's header requires the password.
+
+## Proof
+
+Unit tests with a fake store (tests never touch the real keychain); red change: skip the save after a successful join. Live, with Jurek: type once, switch away, click again (A1); reinstall a new build and click again (A5).
+
+## Progress
+
+- Built on branch `instant-hotspot`: store, controller, view, signing order, README. Full suite 480 tests, 6 skipped, 0 failures; the save test is red without the save. Build 2.4.1 is signed with a team ID. Not tested yet: the real store inside the app, and which error code a wrong password gives on this macOS.
+- OPEN, needs Jurek: go for the install (new signature, macOS asks for the permissions again), then A1 and A5 live. Release after that.
+
