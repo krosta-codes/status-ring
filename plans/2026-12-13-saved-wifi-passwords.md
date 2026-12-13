@@ -47,6 +47,7 @@ Unit tests with a fake store (tests never touch the real keychain); red change: 
 
 Progress 2.5.0:
 - Built: 484 tests, 6 skipped, 0 failures; the loop test is red without the "asked once" guard. Installed for the live check. OPEN: B1 live with Jurek, then release.
-- B1 live PASS (Jurek: approved once, joined, second click without any window). Declining (B2) was not tried live, unit tests only. Released as v2.5.0.
-
-**Done.**
+- Released as v2.5.0 after Jurek's "yes worked".
+- CORRECTION after the release: B1 is NOT proven live. The test network already had an own entry from the 2.4.1 test (created 19:26), so the join used that. The `securityd` log shows an approval window only for the separate test app (20:34), none for Status Ring. The lead had told Jurek that no entry existed, without checking.
+- Proven so far: the same macOS call in a test app with the same certificate (status 0 after the approval), the controller logic in unit tests, and A1 again in 2.5.0.
+- OPEN: B1 live with a network that macOS knows and Status Ring has no entry for. Check the entry list BEFORE the test and the `securityd` log ("displaying keychain prompt for ... StatusRing") after it.
