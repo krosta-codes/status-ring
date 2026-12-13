@@ -8,6 +8,7 @@ struct NearbyWiFiPanelView: View {
     let onOpenSettings: () -> Void
 
     @ObservedObject private var controller: NearbyWiFiController
+    @ObservedObject private var hotspotController: InstantHotspotController
     @State private var passwordNetwork: NearbyWiFiNetwork?
     @State private var password = ""
 
@@ -22,10 +23,12 @@ struct NearbyWiFiPanelView: View {
         self.onBack = onBack
         self.onOpenSettings = onOpenSettings
         controller = statusStore.nearbyWiFiController
+        hotspotController = statusStore.instantHotspotController
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let split = sections
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left")
@@ -58,20 +61,20 @@ struct NearbyWiFiPanelView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(controller.isBusy || controller.isWiFiPoweredOn == false)
+                .disabled(controller.isBusy || hotspotController.isJoining || controller.isWiFiPoweredOn == false)
                 .accessibilityLabel(localized("Refresh"))
 
                 if let wifiPowerToggle { wifiPowerToggle }
             }
 
-            if let hotspot = sections.hotspot {
+            if !split.hotspots.isEmpty || hotspotFailure != nil {
                 sectionHeader(localized("Personal Hotspot"))
-                networkButton(hotspot, isHotspot: true)
+                hotspotRows(split.hotspots)
             }
 
             sectionHeader(localized("Nearby Networks"))
 
-            content
+            content(nearby: split.nearby)
                 .frame(maxHeight: .infinity, alignment: .top)
 
             Divider()
@@ -88,6 +91,8 @@ struct NearbyWiFiPanelView: View {
         .task {
             await statusStore.scanNearbyWiFiIfNeeded()
         }
+        .onAppear { statusStore.startHotspotBrowsing() }
+        .onDisappear { statusStore.stopHotspotBrowsing() }
         .sheet(item: $passwordNetwork, onDismiss: clearPassword) { network in
             WiFiPasswordView(
                 network: network,
@@ -112,7 +117,7 @@ struct NearbyWiFiPanelView: View {
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(nearby: [NearbyWiFiNetwork]) -> some View {
         if controller.isWiFiPoweredOn == false {
             message(localized("Wi-Fi is Off"), symbol: "wifi.slash")
         } else if controller.state == .scanning && controller.networks.isEmpty {
@@ -137,7 +142,7 @@ struct NearbyWiFiPanelView: View {
         } else {
             ScrollView {
                 LazyVStack(spacing: 2) {
-                    ForEach(sections.nearby) { network in
+                    ForEach(nearby) { network in
                         networkButton(network)
                     }
                 }
@@ -158,11 +163,138 @@ struct NearbyWiFiPanelView: View {
             .frame(maxWidth: .infinity, minHeight: 76)
     }
 
-    private var sections: (hotspot: NearbyWiFiNetwork?, nearby: [NearbyWiFiNetwork]) {
-        NearbyWiFiSections.split(
-            controller.networks,
-            currentIsHotspot: statusStore.status.network.hotspot == .wifi
+    private var sections: (hotspots: [HotspotRow], nearby: [NearbyWiFiNetwork]) {
+        let network = statusStore.status.network
+        if statusStore.isWiFiKnownOff { return ([], controller.networks) }
+        return HotspotSections.build(
+            networks: controller.networks,
+            devices: hotspotController.devices,
+            currentIsHotspot: network.hotspot == .wifi,
+            currentSSID: network.ssid
         )
+    }
+
+    private var hotspotFailure: String? {
+        guard !statusStore.isWiFiKnownOff, case let .failure(message) = hotspotController.state else { return nil }
+        return message
+    }
+
+    /// Outside the scroll view of the nearby list, so the popover height stays fixed. From the fourth
+    /// row on a short scroll area of three rows keeps the nearby list and the bottom button visible.
+    @ViewBuilder
+    private func hotspotRows(_ rows: [HotspotRow]) -> some View {
+        let list = VStack(spacing: 2) {
+            ForEach(rows) { row in
+                hotspotRow(row)
+            }
+        }
+        if rows.count > 3 {
+            ScrollView { list }
+                .frame(maxHeight: 3 * 30 + 2 * 2)
+        } else {
+            list
+        }
+        if let hotspotFailure {
+            Text(hotspotFailure)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+        }
+    }
+
+    @ViewBuilder
+    private func hotspotRow(_ row: HotspotRow) -> some View {
+        if let device = row.device {
+            hotspotDeviceButton(row, device: device)
+        } else if let network = row.network {
+            // Joined hotspot without a listed phone: the 2.3.1 look.
+            networkButton(network, isHotspot: true)
+        }
+    }
+
+    private func hotspotDeviceButton(_ row: HotspotRow, device: InstantHotspotDevice) -> some View {
+        let state = hotspotController.state
+        let isJoining = state == .joining(deviceID: device.id)
+        let showsCheckmark = row.isCurrent || state == .success(deviceID: device.id)
+        return Button {
+            guard !row.isCurrent else { return }
+            hotspotController.clearTransientState()
+            Task { await statusStore.joinHotspot(device) }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "personalhotspot")
+                    .foregroundStyle(row.isCurrent ? Color.accentColor : Color.primary)
+                    .frame(width: 18)
+                    .accessibilityHidden(true)
+
+                Text(device.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                Spacer(minLength: 8)
+
+                HStack(spacing: 5) {
+                    if let bars = device.bars {
+                        Image(systemName: "cellularbars", variableValue: Double(bars) / 4)
+                    }
+                    if let label = device.networkLabel {
+                        Text(label)
+                    }
+                    if let battery = device.battery {
+                        Image(systemName: Self.batterySymbolName(for: battery))
+                        Text(localized("%d%%", battery))
+                    }
+                }
+                .font(.system(size: 10.5))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityHidden(true)
+
+                if showsCheckmark {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .accessibilityHidden(true)
+                } else if isJoining {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel(localized("Joining…"))
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 8)
+        .frame(height: 30)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(.primary.opacity(row.isCurrent ? 0.09 : 0))
+        )
+        .disabled(hotspotController.isJoining || controller.isBusy)
+        .accessibilityLabel(device.name)
+        .accessibilityValue(Self.hotspotAccessibilityValue(device, isCurrent: row.isCurrent))
+        .accessibilityHint(row.isCurrent ? localized("Current Network") : localized("Join network"))
+    }
+
+    /// Names that exist on macOS 13 (the "percent" variants need macOS 14).
+    static func batterySymbolName(for percent: Int) -> String {
+        switch percent {
+        case ..<13: "battery.0"
+        case ..<38: "battery.25"
+        case ..<63: "battery.50"
+        case ..<88: "battery.75"
+        default: "battery.100"
+        }
+    }
+
+    static func hotspotAccessibilityValue(_ device: InstantHotspotDevice, isCurrent: Bool) -> String {
+        var parts: [String] = []
+        if isCurrent { parts.append(localized("Current Network")) }
+        if let label = device.networkLabel { parts.append(label) }
+        if let bars = device.bars { parts.append(localized("%d of 4 bars", bars)) }
+        if let battery = device.battery { parts.append(localized("battery %d percent", battery)) }
+        return parts.joined(separator: ", ")
     }
 
     private func sectionHeader(_ title: String) -> some View {
@@ -221,7 +353,7 @@ struct NearbyWiFiPanelView: View {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(.primary.opacity(network.isCurrent ? 0.09 : 0))
         )
-        .disabled(controller.isBusy)
+        .disabled(controller.isBusy || hotspotController.isJoining)
         .accessibilityLabel(network.ssid)
         .accessibilityValue(accessibilityValue(for: network))
         .accessibilityHint(network.isCurrent ? localized("Current Network") : localized("Join network"))

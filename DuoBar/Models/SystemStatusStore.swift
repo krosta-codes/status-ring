@@ -23,6 +23,7 @@ final class SystemStatusStore: ObservableObject {
     let deviceContext: DeviceContext
     let laptopRingModeController: LaptopRingModeController
     let nearbyWiFiController: NearbyWiFiController
+    let instantHotspotController: InstantHotspotController
 
     private let batteryService: BatteryService
     private let networkService: NetworkService
@@ -42,6 +43,8 @@ final class SystemStatusStore: ObservableObject {
     private let networkSpeedService = NetworkSpeedService()
     private let systemStatsService = SystemStatsService()
     private var batteryTimeTimer: Timer?
+    /// The Wi-Fi panel is open: browsing for phones may run (restarts when Wi-Fi comes back).
+    private var hotspotPanelOpen = false
 
     #if DEBUG
     private var debugBatteryOverride: BatteryStatus?
@@ -54,7 +57,9 @@ final class SystemStatusStore: ObservableObject {
         startServices: Bool = true,
         deviceContext: DeviceContext? = nil,
         laptopRingModeController: LaptopRingModeController? = nil,
-        nearbyWiFiProvider: (any NearbyWiFiProviding)? = nil
+        nearbyWiFiProvider: (any NearbyWiFiProviding)? = nil,
+        hotspotProvider: (any InstantHotspotProviding)? = nil,
+        hotspotJoiner: (any HotspotNetworkJoining)? = nil
     ) {
         batteryService = BatteryService()
         networkService = NetworkService()
@@ -68,8 +73,13 @@ final class SystemStatusStore: ObservableObject {
             allowsAdaptiveOnExternalPower: false
         )
         self.laptopRingModeController = resolvedLaptopRingModeController
-        nearbyWiFiController = NearbyWiFiController(
-            provider: nearbyWiFiProvider ?? CoreWLANNearbyWiFiProvider()
+        // One CoreWLAN provider serves scan and join (D10): both run on its queue and never overlap.
+        let coreWLAN = CoreWLANNearbyWiFiProvider()
+        nearbyWiFiController = NearbyWiFiController(provider: nearbyWiFiProvider ?? coreWLAN)
+        // Creating the service does not load the private framework, `start` does.
+        instantHotspotController = InstantHotspotController(
+            provider: hotspotProvider ?? InstantHotspotService(),
+            joiner: hotspotJoiner ?? (nearbyWiFiProvider as? any HotspotNetworkJoining) ?? coreWLAN
         )
         wifiSSIDAuthorization = networkService.currentSSIDAuthorization
         laptopRingModeState = resolvedLaptopRingModeController.state
@@ -89,6 +99,13 @@ final class SystemStatusStore: ObservableObject {
             self.laptopRingModeState = state
         }
 
+        // The controller reports a finished join, also a late one (D3): refresh the truth and rescan.
+        instantHotspotController.onNetworkChanged = { [weak self] in
+            guard let self else { return }
+            self.networkService.refresh()
+            self.nearbyWiFiController.refreshAfterCurrentRequest()
+        }
+
         batteryService.onStatusChange = { [weak self] value in
             #if DEBUG
             let percentage = value.percentage.map { "\($0)%" } ?? "unavailable"
@@ -102,7 +119,7 @@ final class SystemStatusStore: ObservableObject {
             #if DEBUG
             guard self?.debugNetworkOverride == nil else { return }
             #endif
-            self?.mutate { $0.network = value }
+            self?.acceptNetworkStatus(value)
             self?.networkSpeedService.setInterface(value.isConnected ? value.interfaceName : nil)
         }
         systemStatsService.onStatsChange = { [weak self] stats in
@@ -169,6 +186,30 @@ final class SystemStatusStore: ObservableObject {
         return .default
         #endif
     }()
+
+    private func acceptNetworkStatus(_ value: NetworkStatus) {
+        let wasOff = status.network.isWiFiPoweredOn == false
+        mutate { $0.network = value }
+        if value.isWiFiPoweredOn == false {
+            if !wasOff { instantHotspotController.abort() }
+        } else if wasOff, value.isWiFiPoweredOn == true, hotspotPanelOpen {
+            instantHotspotController.start()
+        }
+        instantHotspotController.networkStatusChanged(isOnHotspot: isOnJoinedHotspot(value))
+    }
+
+    /// On the hotspot that was just joined? Another hotspot the Mac was on before must not end the
+    /// success mark early, so with a known phone name the SSID has to match too (hidden SSID: 2.3.1 rule).
+    private func isOnJoinedHotspot(_ value: NetworkStatus) -> Bool {
+        guard value.hotspot == .wifi else { return false }
+        guard case let .success(deviceID) = instantHotspotController.state,
+              let device = instantHotspotController.devices.first(where: { $0.id == deviceID }),
+              let ssid = SSIDValue.normalized(value.ssid) else { return true }
+        func key(_ name: String) -> String {
+            name.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
+        }
+        return key(ssid) == key(device.name)
+    }
 
     /// Live details (network speed, battery time estimate) are only sampled while the popover is open.
     func setPopoverActive(_ active: Bool) {
@@ -258,6 +299,11 @@ final class SystemStatusStore: ObservableObject {
         switch result {
         case .success:
             wifiPowerControlError = nil
+            if enabled {
+                if hotspotPanelOpen { startHotspotBrowsing() }
+            } else {
+                instantHotspotController.abort()
+            }
         case let .failure(_, message):
             wifiPowerControlError = message
             #if DEBUG
@@ -404,21 +450,59 @@ final class SystemStatusStore: ObservableObject {
 
     func scanNearbyWiFiIfNeeded() async {
         requestWiFiSSIDAccess(trigger: .popoverOpened)
+        guard !instantHotspotController.isJoining else { return }
         await nearbyWiFiController.scanIfNeeded()
     }
 
     func refreshNearbyWiFi() async {
         requestWiFiSSIDAccess(trigger: .popoverOpened)
+        guard !instantHotspotController.isJoining else { return }
         await nearbyWiFiController.refresh()
     }
 
     @discardableResult
     func joinNearbyWiFi(_ network: NearbyWiFiNetwork, password: String?) async -> Bool {
+        guard !instantHotspotController.isJoining else { return false }
         let joined = await nearbyWiFiController.join(network, password: password)
         guard joined else { return false }
         networkService.refresh()
         await nearbyWiFiController.refresh()
         return true
+    }
+
+    // MARK: Instant Hotspot
+
+    /// Wi-Fi is known to be off: no phone rows, no browsing.
+    var isWiFiKnownOff: Bool {
+        (status.network.isWiFiPoweredOn ?? nearbyWiFiController.isWiFiPoweredOn) == false
+    }
+
+    private var isNetworkDebugOverridden: Bool {
+        #if DEBUG
+        return debugNetworkOverride != nil
+        #else
+        return false
+        #endif
+    }
+
+    /// Wi-Fi panel opened (AC5): browse for phones until `stopHotspotBrowsing`.
+    func startHotspotBrowsing() {
+        hotspotPanelOpen = true
+        instantHotspotController.clearTransientState()   // an old error line lasts one opening
+        guard !isNetworkDebugOverridden, !isWiFiKnownOff else { return }
+        instantHotspotController.start()
+    }
+
+    func stopHotspotBrowsing() {
+        hotspotPanelOpen = false
+        instantHotspotController.stop()
+    }
+
+    /// Row click: enable the phone's hotspot and join it. One connection change at a time (D10).
+    @discardableResult
+    func joinHotspot(_ device: InstantHotspotDevice) async -> Bool {
+        guard !nearbyWiFiController.isBusy, !isNetworkDebugOverridden else { return false }
+        return await instantHotspotController.join(deviceID: device.id)
     }
 
     var usesAdaptiveRing: Bool {

@@ -136,3 +136,7 @@
 "Adaptive" = "ปรับตามสภาพแวดล้อม";
 "Noise Cancellation" = "ตัดเสียงรบกวน";
 "AirPlay…" = "AirPlay…";
+"Hotspot did not turn on" = "ฮอตสปอตไม่เปิด";
+"Hotspot network not found" = "ไม่พบเครือข่ายฮอตสปอต";
+"%d of 4 bars" = "%d จาก 4 ขีด";
+"battery %d percent" = "แบตเตอรี่ %d%%";

@@ -171,3 +171,6 @@
 "Adaptive" = "Адаптивный";
 "Noise Cancellation" = "Шумоподавление";
 "AirPlay…" = "AirPlay…";
+"Hotspot did not turn on" = "Режим модема не включился";
+"Hotspot network not found" = "Сеть режима модема не найдена";
+"%d of 4 bars" = "%d из 4 делений";

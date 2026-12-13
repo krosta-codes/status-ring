@@ -390,3 +390,151 @@ private actor TestNearbyWiFiProvider: NearbyWiFiProviding {
         associationContinuation = nil
     }
 }
+
+// MARK: - D10: one connection change at a time
+
+@MainActor
+final class HotspotStoreWiringTests: XCTestCase {
+    private let phone = InstantHotspotDevice(id: "phone-1", name: "J Dog", battery: 75, bars: 2, networkType: 8)
+
+    private func makeStore(
+        nearby: TestNearbyWiFiProvider = TestNearbyWiFiProvider(),
+        hotspot: FakeHotspotProvider,
+        joiner: FakeHotspotJoiner = FakeHotspotJoiner()
+    ) -> SystemStatusStore {
+        // Never a real scan, join or browse, and never `setWiFiPower` (it would switch the real Wi-Fi).
+        SystemStatusStore(
+            startServices: false,
+            nearbyWiFiProvider: nearby,
+            hotspotProvider: hotspot,
+            hotspotJoiner: joiner
+        )
+    }
+
+    private func waitUntil(_ condition: () async -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<500 {
+            if await condition() { return }
+            try? await Task.sleep(nanoseconds: 2_000_000)
+        }
+        XCTFail("Condition never became true", file: file, line: line)
+    }
+
+    func testStartAndStopReachTheProvider() {
+        let hotspot = FakeHotspotProvider(devices: [phone])
+        let store = makeStore(hotspot: hotspot)
+
+        store.startHotspotBrowsing()
+        XCTAssertEqual(hotspot.startCount, 1)
+        XCTAssertEqual(store.instantHotspotController.devices, [phone])
+
+        store.stopHotspotBrowsing()
+        XCTAssertEqual(hotspot.stopCount, 1)
+        XCTAssertTrue(store.instantHotspotController.devices.isEmpty)
+    }
+
+    func testJoinHotspotIsRefusedWhileTheNearbyControllerIsBusy() async {
+        let nearby = TestNearbyWiFiProvider(suspendScan: true)
+        let hotspot = FakeHotspotProvider(devices: [phone])
+        let store = makeStore(nearby: nearby, hotspot: hotspot)
+        store.startHotspotBrowsing()
+
+        let scan = Task { await store.refreshNearbyWiFi() }
+        await nearby.waitUntilScanStarted()
+        XCTAssertTrue(store.nearbyWiFiController.isBusy)
+
+        let joined = await store.joinHotspot(phone)
+        XCTAssertFalse(joined)
+        XCTAssertEqual(hotspot.enableCount, 0)
+        XCTAssertEqual(store.instantHotspotController.state, .idle)
+
+        await nearby.resumeScan()
+        await scan.value
+    }
+
+    func testNearbyJoinAndRefreshAreRefusedWhileAHotspotJoinRuns() async {
+        let nearby = TestNearbyWiFiProvider()
+        let hotspot = FakeHotspotProvider(devices: [phone], suspendEnable: true)
+        let store = makeStore(nearby: nearby, hotspot: hotspot)
+        store.startHotspotBrowsing()
+
+        let join = Task { await store.joinHotspot(phone) }
+        await waitUntil { hotspot.enableCount == 1 }
+        XCTAssertTrue(store.instantHotspotController.isJoining)
+
+        let open = NearbyWiFiNetwork(id: "cafe", ssid: "Cafe", rssi: -50, security: .open, isCurrent: false)
+        let joinedNearby = await store.joinNearbyWiFi(open, password: nil)
+        XCTAssertFalse(joinedNearby)
+        await store.refreshNearbyWiFi()
+        await store.scanNearbyWiFiIfNeeded()
+        let scans = await nearby.scanCallCount
+        let associations = await nearby.associationCallCount
+        XCTAssertEqual(scans, 0)
+        XCTAssertEqual(associations, 0)
+
+        hotspot.resumeEnable()
+        let joined = await join.value
+        XCTAssertTrue(joined)
+    }
+
+    func testSuccessfulHotspotJoinLeadsToExactlyOneRescan() async {
+        let nearby = TestNearbyWiFiProvider()
+        let hotspot = FakeHotspotProvider(devices: [phone])
+        let joiner = FakeHotspotJoiner()
+        let store = makeStore(nearby: nearby, hotspot: hotspot, joiner: joiner)
+        store.startHotspotBrowsing()
+
+        let joined = await store.joinHotspot(phone)
+        XCTAssertTrue(joined)
+        let joinCount = await joiner.joinCount
+        XCTAssertEqual(joinCount, 1)
+
+        await waitUntil { await nearby.scanCallCount == 1 }
+        for _ in 0..<20 { await Task.yield() }
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        let scans = await nearby.scanCallCount
+        XCTAssertEqual(scans, 1)
+        XCTAssertEqual(store.instantHotspotController.state, .success(deviceID: phone.id))
+    }
+}
+
+@MainActor
+private final class FakeHotspotProvider: InstantHotspotProviding {
+    private(set) var startCount = 0
+    private(set) var stopCount = 0
+    private(set) var enableCount = 0
+    private let devices: [InstantHotspotDevice]
+    private let suspendEnable: Bool
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    init(devices: [InstantHotspotDevice], suspendEnable: Bool = false) {
+        self.devices = devices
+        self.suspendEnable = suspendEnable
+    }
+
+    func start(onDevices: @escaping @MainActor ([InstantHotspotDevice]) -> Void) -> Bool {
+        startCount += 1
+        onDevices(devices)
+        return true
+    }
+
+    func stop() { stopCount += 1 }
+
+    func enable(deviceID: String) async throws -> HotspotCredentials {
+        enableCount += 1
+        if suspendEnable { await withCheckedContinuation { continuation = $0 } }
+        return HotspotCredentials(ssid: "J Dog", password: "secret")
+    }
+
+    func resumeEnable() {
+        continuation?.resume()
+        continuation = nil
+    }
+}
+
+private actor FakeHotspotJoiner: HotspotNetworkJoining {
+    private(set) var joinCount = 0
+
+    func join(ssid: String, password: String) async throws {
+        joinCount += 1
+    }
+}

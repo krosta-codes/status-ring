@@ -88,6 +88,9 @@ final class LocalizationTests: XCTestCase {
         "Cancel",
         "Join",
         "Unable to Join",
+        "Hotspot did not turn on",
+        "Hotspot network not found",
+        "%d of 4 bars",
         "Location access is needed to show Wi-Fi network names.",
         "Open System Settings…",
         "All apps",
@@ -128,6 +131,7 @@ final class LocalizationTests: XCTestCase {
             XCTAssertTrue(NSLocalizedString("%d%%", bundle: bundle, comment: "").contains("%d"))
             XCTAssertTrue(NSLocalizedString("volume %d percent", bundle: bundle, comment: "").contains("%d"))
             XCTAssertTrue(NSLocalizedString("battery %d percent", bundle: bundle, comment: "").contains("%d"))
+            XCTAssertTrue(NSLocalizedString("%d of 4 bars", bundle: bundle, comment: "").contains("%d"))
         }
     }
 

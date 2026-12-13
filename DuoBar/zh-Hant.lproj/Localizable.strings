@@ -171,3 +171,6 @@
 "Adaptive" = "自適應";
 "Noise Cancellation" = "降噪";
 "AirPlay…" = "AirPlay…";
+"Hotspot did not turn on" = "個人熱點未能開啟";
+"Hotspot network not found" = "找不到個人熱點網路";
+"%d of 4 bars" = "訊號 %d/4 格";
