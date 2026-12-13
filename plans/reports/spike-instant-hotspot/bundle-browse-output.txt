@@ -1,0 +1,8 @@
++0.09s mode browse, macOS Version 27.2.1 (Build 26B131)
++0.09s location status 0 (0 = not asked, 3 = allowed)
++0.09s browsing started
++0.09s devices: 1, main thread=false
++0.09s first device after 0.09 s
++1.75s location status now 3
++21.09s browsing stopped
++21.09s done

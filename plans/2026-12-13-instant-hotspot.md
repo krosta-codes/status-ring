@@ -139,4 +139,9 @@ Independent review: ISSUES, no blocker, 13 findings (`plans/reports/plan-review-
 
 ## 7. Progress
 
-(empty, the running session writes here)
+**CP0, in progress (2026-12-13)**
+
+- T0.1 PASS on unchanged code: `./run-tests.sh` 413 tests, 6 skipped, 0 failures; `./build-local.sh --no-install` built 2.3.1, signed with certificate; browse check lists the iPhone after 0.02 s; `screencapture`, `top` and `check.py` run (`check.py` notes only SHOULD: no tests/ dir).
+- Log filter confirmed: the client process itself logs "Started browsing" and "Stopped browsing" (subsystem `com.apple.sharing`, category `Tethering`), so the filter from section 6 fits.
+- T0.2b PASS: from the signed bundle, opened with `open`, the phone shows up after 0.09 s, callback off main, no Bluetooth or Local Network status needed by the script; only Location was asked (for the Wi-Fi name) and is allowed. Evidence: `plans/reports/spike-instant-hotspot/bundle-browse-output.txt`.
+- T0.2 and T0.3: `connect.swift` is built (`build-connect.sh`), NOT run yet. Waits for Jurek's go. Start: `open plans/reports/spike-instant-hotspot/build/HotspotSpike.app --args connect`, result in `connect-output.txt`. Added to the plan: at the end the script power cycles Wi-Fi once so the Mac goes back to a known network.

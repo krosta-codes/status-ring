@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>spike</string>
+<key>CFBundleIdentifier</key><string>com.jurek.statusring.spike.hotspot</string>
+<key>CFBundleName</key><string>HotspotSpike</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSUIElement</key><true/>
+<key>NSLocationUsageDescription</key><string>Status Ring test: read the Wi-Fi name.</string>
+<key>NSLocationWhenInUseUsageDescription</key><string>Status Ring test: read the Wi-Fi name.</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Status Ring test</string>
+</dict></plist>
