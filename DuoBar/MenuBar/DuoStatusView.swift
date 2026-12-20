@@ -219,7 +219,7 @@ struct DuoStatusView: View {
         #else
         baseMetrics = .standard
         #endif
-        return baseMetrics.scaled(by: menuBarIconScale)
+        return baseMetrics.scaled(by: menuBarIconScale).fittedToMenuBar()
     }
 
     private var resolvedRingPresentation: DuoPersistentRingPresentation {

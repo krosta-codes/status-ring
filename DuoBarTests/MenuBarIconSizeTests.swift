@@ -65,6 +65,17 @@ final class MenuBarIconSizeTests: XCTestCase {
         )
     }
 
+    func testExtraLargeGlyphFitsTheMenuBarSlot() {
+        let large = DuoGlyphMetrics.standard.scaled(by: MenuBarIconSize.largeScale)
+        let extraLarge = DuoGlyphMetrics.standard.scaled(by: MenuBarIconSize.extraLargeScale).fittedToMenuBar()
+        XCTAssertLessThanOrEqual(extraLarge.visibleRingDiameter, 22)
+        XCTAssertEqual(extraLarge.visibleRingDiameter, large.visibleRingDiameter, accuracy: 0.0001)
+        for scale in [0.80, 1.00, 1.05] {
+            let metrics = DuoGlyphMetrics.standard.scaled(by: scale)
+            XCTAssertEqual(metrics.fittedToMenuBar(), metrics)
+        }
+    }
+
     func testProductionWholeGlyphVerticalOffsetIsOnePoint() {
         XCTAssertEqual(DuoGlyphMetrics.menuBarVerticalOffset, 1, accuracy: 0.0001)
     }

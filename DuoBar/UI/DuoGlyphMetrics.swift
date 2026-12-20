@@ -49,6 +49,28 @@ struct DuoGlyphMetrics: Equatable {
         return copy
     }
 
+    /// Largest outer ring the 22 pt status item slot shows without clipping:
+    /// the Large (105 %) preset. `scaled(by:)` grows the ring inside the canvas
+    /// and the canvas itself, so presets above Large outgrow the slot.
+    static let maximumVisibleRingDiameter: CGFloat = {
+        let large = DuoGlyphMetrics.standard.scaled(by: MenuBarIconSize.largeScale)
+        return large.visibleRingDiameter
+    }()
+
+    /// Outer ring diameter as drawn in the menu bar, after the canvas scale.
+    var visibleRingDiameter: CGFloat {
+        ringDiameter * overallSize / Self.canvasSize
+    }
+
+    /// Shrinks the canvas so the drawn ring never exceeds the slot.
+    func fittedToMenuBar() -> DuoGlyphMetrics {
+        let visible = visibleRingDiameter
+        guard visible > Self.maximumVisibleRingDiameter, visible > 0 else { return self }
+        var copy = self
+        copy.overallSize *= Self.maximumVisibleRingDiameter / visible
+        return copy
+    }
+
     func scaled(by rawScale: Double) -> DuoGlyphMetrics {
         let scale = CGFloat(MenuBarIconSize.resolve(rawScale))
         var copy = self
