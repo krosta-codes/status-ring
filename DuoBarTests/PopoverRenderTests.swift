@@ -188,9 +188,9 @@ final class PopoverRenderTests: XCTestCase {
         let png = try XCTUnwrap(representation.representation(using: .png, properties: [:]))
         var directory = FileManager.default.temporaryDirectory
         if inRenders {
-            // <repo>/DuoBarTests/PopoverRenderTests.swift -> <repo>/build/renders
+            // <repo>/DuoBarTests/PopoverRenderTests.swift -> <repo>/build.noindex/renders
             directory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("build/renders", isDirectory: true)
+                .appendingPathComponent("build.noindex/renders", isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         }
         try png.write(to: directory.appendingPathComponent(name), options: .atomic)

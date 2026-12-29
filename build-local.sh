@@ -1,13 +1,13 @@
 #!/bin/zsh
-# Builds Status Ring without Xcode (swiftc + Command Line Tools) into build/StatusRing.app,
+# Builds Status Ring without Xcode (swiftc + Command Line Tools) into build.noindex/StatusRing.app,
 # installs it to /Applications and (re)starts it. Info.plist, Assets.car and the icon live in
 # assets/, because actool ships only with Xcode.
 set -euo pipefail
 cd "${0:A:h}"
-APP=build/StatusRing.app
+APP=build.noindex/StatusRing.app
 VERSION="$(cat VERSION)"
 rm -rf "$APP" && mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-find DuoBar -name '*.swift' > build/sources.txt
+find DuoBar -name '*.swift' > build.noindex/sources.txt
 
 # SDK: macOS 27+ SDKs need SwiftUIMacros, which ships only with Xcode. Use the newest 26.x or older SDK
 # from the Command Line Tools, or set SDK=/path/to/MacOSX.sdk.
@@ -18,7 +18,7 @@ fi
 echo "SDK $SDK"
 
 swiftc -O -sdk "$SDK" -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos13.0" \
-  -module-name DuoBar @build/sources.txt -o "$APP/Contents/MacOS/StatusRing"
+  -module-name DuoBar @build.noindex/sources.txt -o "$APP/Contents/MacOS/StatusRing"
 cp assets/Info.plist assets/PkgInfo "$APP/Contents/"
 cp assets/Assets.car assets/AppIcon.icns "$APP/Contents/Resources/"
 for d in DuoBar/*.lproj; do cp -R "$d" "$APP/Contents/Resources/"; done

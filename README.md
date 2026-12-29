@@ -70,7 +70,7 @@ The check is one request to the GitHub API and nothing else. Turn it off in Sett
 
 ```
 ./build-local.sh               # build, install to /Applications, restart
-./build-local.sh --no-install  # build only, into build/StatusRing.app
+./build-local.sh --no-install  # build only, into build.noindex/StatusRing.app
 ```
 
 The macOS 27 SDK needs Xcode's SwiftUI macros, so the script picks the newest 26.x (or older) SDK from the Command Line Tools. Override with `SDK=/path/to/MacOSX.sdk`. Version lives in `VERSION`.

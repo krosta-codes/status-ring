@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -e
 cd "$(dirname "$0")"
-APP=build/HotspotSpike.app
+APP=build.noindex/HotspotSpike.app
 rm -rf build; mkdir -p $APP/Contents/MacOS
 swiftc -O -swift-version 5 -target arm64-apple-macos13.0 connect.swift -o $APP/Contents/MacOS/spike
 cp Info.plist $APP/Contents/

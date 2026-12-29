@@ -11,11 +11,11 @@ for t in "$@"; do ONLY+=("-only-testing:DuoBarTests/$t"); done
 mkdir -p build
 set +e
 xcodebuild test -project DuoBar.xcodeproj -scheme DuoBar -destination 'platform=macOS' \
-  -derivedDataPath build/DerivedData CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= \
-  "${ONLY[@]}" > build/xctest.log 2>&1
+  -derivedDataPath build.noindex/DerivedData CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM= \
+  "${ONLY[@]}" > build.noindex/xctest.log 2>&1
 CODE=$?
 set -e
-grep -E "\.swift:[0-9]+: error" build/xctest.log | tail -20 || true
-grep -E "Executed [0-9]+ tests" build/xctest.log | tail -1
-echo "exit $CODE (full log: build/xctest.log)"
+grep -E "\.swift:[0-9]+: error" build.noindex/xctest.log | tail -20 || true
+grep -E "Executed [0-9]+ tests" build.noindex/xctest.log | tail -1
+echo "exit $CODE (full log: build.noindex/xctest.log)"
 exit $CODE

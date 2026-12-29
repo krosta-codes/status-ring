@@ -12,7 +12,7 @@ Class: public · Mac · AI: no · rung 2
 - `DuoBar/Services/`: system access (battery, Wi-Fi, Bluetooth, audio taps `AppTapEngine.swift` / `MasterTapEngine.swift`, `UpdateService.swift`, `TascamHandoffMonitor.swift`). Control Center parity (2.3.0): `BluetoothPowerController.swift`, `BluetoothDeviceService.swift`, `LowPowerModeController.swift`, `AirPodsListeningModeService.swift`, `AirPlayMenuOpener.swift`. Instant Hotspot (2.4.0): `InstantHotspotService.swift` (private Sharing.framework), join in `NearbyWiFiService.swift`, controller and rows in `Models/InstantHotspot.swift`.
 - `DuoBar/UI/`: SwiftUI panels and rows (`AppVolumePanelView.swift`, `AudioOutputRow.swift` with Listening Mode and the AirPlay footer, `BluetoothPanelView.swift`, `BatteryStatusRow.swift`, `StatusRow.swift`: icon badge is its own button when `onIconToggle` is set).
 - `DuoBarTests/`: XCTest suite. `DuoBar.xcodeproj/`: used by `run-tests.sh`.
-- `build-local.sh`: swiftc build (no Xcode) into `build/StatusRing.app`; `install.sh`, `update.sh`.
+- `build-local.sh`: swiftc build (no Xcode) into `build.noindex/StatusRing.app`; `install.sh`, `update.sh`.
 - `assets/`: precompiled asset catalog and icon. `plans/`, `research/prior-art.md`, `docs/`, `tools/performance-ring/`.
 
 ## Traps
@@ -44,4 +44,4 @@ Class: public · Mac · AI: no · rung 2
 ./run-tests.sh
 ```
 
-Needs Xcode in `/Applications` (sets `DEVELOPER_DIR` itself). Last run: 485 tests, 6 skipped, 0 failures. One class: `./run-tests.sh AppAudioTests`. Log in `build/xctest.log`.
+Needs Xcode in `/Applications` (sets `DEVELOPER_DIR` itself). Last run: 485 tests, 6 skipped, 0 failures. One class: `./run-tests.sh AppAudioTests`. Log in `build.noindex/xctest.log`.

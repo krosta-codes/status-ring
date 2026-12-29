@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -e
 cd "$(dirname "$0")"
-APP=build/Spike.app
+APP=build.noindex/Spike.app
 rm -rf build; mkdir -p $APP/Contents/MacOS
 swiftc -O -swift-version 5 -target arm64-apple-macos13.0 main.swift -o $APP/Contents/MacOS/spike 2>&1 | grep -v warning || true
 cp Info.plist $APP/Contents/
