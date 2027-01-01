@@ -329,10 +329,11 @@ final class NearbyWiFiController: ObservableObject {
         }
     }
 
-    /// CoreWLAN: challenge failure, key rejected by the access point, WPA handshake timed out.
+    /// CoreWLAN: challenge failure, key rejected by the access point. A handshake timeout (-3925) is not
+    /// proof of a wrong password: weak signal causes it too, so the saved password stays.
     private static func isPasswordError(_ error: Error) -> Bool {
         let error = error as NSError
-        return error.domain == "com.apple.coreWLAN.error" && [-3912, -3924, -3925].contains(error.code)
+        return error.domain == "com.apple.coreWLAN.error" && [-3912, -3924].contains(error.code)
     }
 
     func invalidatePendingRequests() {

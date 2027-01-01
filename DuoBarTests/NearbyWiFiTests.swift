@@ -244,7 +244,9 @@ final class NearbyWiFiTests: XCTestCase {
     func testRejectedSavedPasswordIsForgottenAndAskedAgain() async {
         let home = network(id: "home", security: .personal)
         for (error, isForgotten) in [
+            (NSError(domain: "com.apple.coreWLAN.error", code: -3912), true),
             (NSError(domain: "com.apple.coreWLAN.error", code: -3924), true),
+            (NSError(domain: "com.apple.coreWLAN.error", code: -3925), false),
             (NSError(domain: "com.apple.coreWLAN.error", code: -3905), false),
             (NSError(domain: "other", code: -3924), false)
         ] {
