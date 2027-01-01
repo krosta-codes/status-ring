@@ -9,9 +9,10 @@ struct SystemStats: Equatable, Sendable {
     var memoryTotalBytes: UInt64
     var storageAvailableBytes: Int64
     var storageTotalBytes: Int64
+    var isCPUUnreadable = false
 
     var memoryPercent: Int? {
-        guard memoryTotalBytes > 0 else { return nil }
+        guard memoryTotalBytes > 0, memoryUsedBytes > 0 else { return nil }
         return Int((Double(memoryUsedBytes) / Double(memoryTotalBytes) * 100).rounded())
     }
 }
@@ -70,7 +71,8 @@ final class SystemStatsService {
                 memoryUsedBytes: Self.memoryUsed(),
                 memoryTotalBytes: memoryTotal,
                 storageAvailableBytes: storage.available,
-                storageTotalBytes: storage.total
+                storageTotalBytes: storage.total,
+                isCPUUnreadable: includeCPU && cpuPercent == nil && lastCPUPercent == nil
             )
         )
     }
@@ -107,7 +109,9 @@ final class SystemStatsService {
     /// Boot volume; "available for important usage" matches Finder's figure.
     private static func storage() -> (available: Int64, total: Int64) {
         let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]
-        guard let values = try? URL(fileURLWithPath: "/").resourceValues(forKeys: keys) else { return (0, 0) }
-        return (values.volumeAvailableCapacityForImportantUsage ?? 0, Int64(values.volumeTotalCapacity ?? 0))
+        guard let values = try? URL(fileURLWithPath: "/").resourceValues(forKeys: keys),
+              let available = values.volumeAvailableCapacityForImportantUsage,
+              let total = values.volumeTotalCapacity else { return (0, 0) }
+        return (available, Int64(total))
     }
 }

@@ -1,20 +1,34 @@
+import AppKit
 import SwiftUI
 
 /// Timings measured frame by frame from the native Control Center recording.
 enum PopoverMotion {
+    static func isReduced(reduceMotion: Bool, lowPower: Bool) -> Bool { reduceMotion || lowPower }
+
+    /// Read at each use, so a change in System Settings applies at once.
+    static var isReduced: Bool {
+        isReduced(
+            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+            lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled
+        )
+    }
+
+    /// `nil` (no animation) under Reduce Motion and in Low Power Mode.
+    static func unlessReduced(_ animation: Animation) -> Animation? { isReduced ? nil : animation }
+
     static let closeDuration: Double = 0.17
     /// Spring used when a module expands into or retracts from its detail view.
-    static let detail = Animation.spring(duration: 0.46, bounce: 0.08)
+    static var detail: Animation? { unlessReduced(.spring(duration: 0.46, bounce: 0.08)) }
     /// Time to wait for a retract before the popover starts fading.
-    static let retractDuration: Double = 0.42
-    static let openOpacity = Animation.easeOut(duration: 0.26)
-    static let openBlur = Animation.easeOut(duration: 0.30).delay(0.02)
-    static let close = Animation.linear(duration: closeDuration)
+    static var retractDuration: Double { isReduced ? 0 : 0.42 }
+    static var openOpacity: Animation? { unlessReduced(.easeOut(duration: 0.26)) }
+    static var openBlur: Animation? { unlessReduced(.easeOut(duration: 0.30).delay(0.02)) }
+    static var close: Animation? { unlessReduced(.linear(duration: closeDuration)) }
     /// Popover settling from the menu bar on open.
-    static let openSettle = Animation.spring(duration: 0.32, bounce: 0.1)
+    static var openSettle: Animation? { unlessReduced(.spring(duration: 0.32, bounce: 0.1)) }
     /// Detail content waits for the surface to grow, then fades in.
-    static let detailContentIn = Animation.easeOut(duration: 0.22).delay(0.14)
-    static let detailContentOut = Animation.easeIn(duration: 0.12)
+    static var detailContentIn: Animation? { unlessReduced(.easeOut(duration: 0.22).delay(0.14)) }
+    static var detailContentOut: Animation? { unlessReduced(.easeIn(duration: 0.12)) }
 }
 
 /// Drives the blur + fade used when the popover panel opens and closes.

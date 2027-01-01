@@ -104,9 +104,9 @@ struct VolumeStatusRow: View {
         }
     }
 
-    private var stateText: String {
+    var stateText: String {
         if volume.isMuted { return localized("Muted") }
-        return volume.percentage.map { localized("%d%%", $0) } ?? "—"
+        return volume.percentage.map { localized("%d%%", $0) } ?? localized("n/a")
     }
 
     private func handleUserVolumeChange(_ level: Double) {

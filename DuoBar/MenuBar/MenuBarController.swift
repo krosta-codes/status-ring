@@ -300,7 +300,7 @@ final class MenuBarController: NSObject {
             : MenuBarIconSize.statusItemWidth(for: MenuBarIconSize.storedScale())
         lengthAnimationTimer?.invalidate()
 
-        guard UserDefaults.standard.bool(forKey: PreferenceKeys.animationsEnabled) else {
+        guard UserDefaults.standard.bool(forKey: PreferenceKeys.animationsEnabled), !PopoverMotion.isReduced else {
             statusItem.length = targetLength
             return
         }

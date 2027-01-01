@@ -14,6 +14,8 @@ final class SystemStatusStore: ObservableObject {
     @Published private(set) var bluetoothError: String?
     /// Paired devices, connected first. Filled on popover open and while the Bluetooth panel is open.
     @Published private(set) var bluetoothDevices: [BluetoothDeviceSummary] = []
+    /// False until the paired devices were read once, so "none" is never claimed too early.
+    @Published private(set) var bluetoothDevicesLoaded = false
     @Published private(set) var bluetoothDevicePending: Set<String> = []
     @Published private(set) var lowPowerPending = false
     /// Hint line for the Battery row; cleared on the next popover open (`refresh`).
@@ -199,6 +201,7 @@ final class SystemStatusStore: ObservableObject {
             if !wasOff { instantHotspotController.abort() }
         } else if wasOff, value.isWiFiPoweredOn == true, hotspotPanelOpen {
             instantHotspotController.start()
+            nearbyWiFiController.refreshAfterCurrentRequest()
         }
         instantHotspotController.networkStatusChanged(isOnHotspot: isOnJoinedHotspot(value))
     }
@@ -228,6 +231,8 @@ final class SystemStatusStore: ObservableObject {
             volumeKeyInterceptor.start()
             // Popover opened: fresh Bluetooth row detail, and the Low Power hint lasts one opening.
             lowPowerHint = nil
+            bluetoothError = nil
+            wifiPowerControlError = nil
             refreshBluetoothDevices()
         } else {
             networkSpeedService.stop()
@@ -359,16 +364,28 @@ final class SystemStatusStore: ObservableObject {
     private func finishBluetoothPower(_ result: BluetoothPowerControlResult?, token: Int) {
         guard token == bluetoothPowerToken, bluetoothPowerPending else { return }
         bluetoothPowerPending = false
-        switch result {
-        case .success, nil:
-            bluetoothError = nil
-        case .failure:
-            bluetoothError = localized("Unable to change Bluetooth power")
-        case .unavailable:
-            bluetoothError = localized("Bluetooth control unavailable")
-        }
+        bluetoothError = Self.bluetoothPowerError(result)
         bluetoothService.refresh()
         refreshBluetoothDevices()
+    }
+
+    /// `nil` result: the watchdog gave up, so the outcome is unknown.
+    static func bluetoothPowerError(_ result: BluetoothPowerControlResult?) -> String? {
+        switch result {
+        case .success: nil
+        case .failure: localized("Unable to change Bluetooth power")
+        case .unavailable: localized("Bluetooth control unavailable")
+        case nil: localized("No answer from Bluetooth")
+        }
+    }
+
+    /// `ok` is nil when the watchdog gave up.
+    static func bluetoothDeviceError(ok: Bool?, wasConnected: Bool) -> String? {
+        switch ok {
+        case true?: nil
+        case false?: localized(wasConnected ? "Unable to Disconnect" : "Unable to Connect")
+        case nil: localized("No answer from Bluetooth")
+        }
     }
 
     /// Re-reads the paired devices off main. Skipped while Bluetooth is off or a debug override is set.
@@ -376,12 +393,14 @@ final class SystemStatusStore: ObservableObject {
         guard !isBluetoothDebugOverridden else { return }
         guard status.bluetooth.isAvailable, status.bluetooth.isPoweredOn else {
             bluetoothDevices = []
+            bluetoothDevicesLoaded = false
             mutate { $0.bluetooth.connectedDevices = [] }
             return
         }
         bluetoothDeviceService.listDevices { [weak self] devices in
             guard let self, self.status.bluetooth.isPoweredOn else { return }
             self.bluetoothDevices = devices
+            self.bluetoothDevicesLoaded = true
             let connected = devices.filter(\.isConnected)
             self.mutate { $0.bluetooth.connectedDevices = connected }
         }
@@ -409,7 +428,7 @@ final class SystemStatusStore: ObservableObject {
         let finish: @MainActor (Bool?) -> Void = { [weak self] ok in
             guard let self, self.bluetoothDevicePending.contains(address) else { return }
             self.bluetoothDevicePending.remove(address)
-            if ok == false { self.bluetoothError = localized("Unable to Connect") }
+            if let error = Self.bluetoothDeviceError(ok: ok, wasConnected: device.isConnected) { self.bluetoothError = error }
             self.refreshBluetoothDevices()
         }
         if device.isConnected {

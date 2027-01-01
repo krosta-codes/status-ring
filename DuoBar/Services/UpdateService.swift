@@ -13,6 +13,24 @@ final class UpdateService: ObservableObject {
 
     @Published private(set) var available: Release?
     @Published private(set) var statusText = ""
+    @Published private(set) var phase = Phase.idle
+
+    enum Phase: Equatable { case idle, running, failed }
+
+    private var logPath: String { NSHomeDirectory() + "/Library/Logs/StatusRing-update.log" }
+
+    func openLog() { NSWorkspace.shared.open(URL(fileURLWithPath: logPath)) }
+
+    nonisolated static func footerTitle(tag: String, phase: Phase) -> String {
+        switch phase {
+        case .idle: localized("Update to %@…", tag)
+        case .running: localized("Updating…")
+        case .failed: localized("Update failed")
+        }
+    }
+
+    /// update.sh restarts the app when it works, so only a failure is left to report.
+    nonisolated static func phase(afterExit status: Int32) -> Phase { status == 0 ? .idle : .failed }
 
     let currentVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     private let repo = Bundle.main.object(forInfoDictionaryKey: "CSRepo") as? String ?? "krosta-codes/status-ring"
@@ -54,6 +72,7 @@ final class UpdateService: ObservableObject {
     }
 
     func installUpdate() {
+        guard phase != .running else { return }
         guard let release = available else { return check(manual: true) }
         guard let src = sourceDir,
               FileManager.default.fileExists(atPath: "\(src)/.git"),
@@ -63,13 +82,14 @@ final class UpdateService: ObservableObject {
         }
         let alert = NSAlert()
         alert.messageText = "Update Status Ring to \(release.tag)?"
-        alert.informativeText = "Pulls the new version into \(src), rebuilds and restarts Status Ring."
+        alert.informativeText = "Pulls the new version into \(src), rebuilds and restarts Status Ring. "
+            + localized("Your settings stay. It takes a few minutes and cannot be stopped.")
         alert.addButton(withTitle: "Update")
         alert.addButton(withTitle: "Release notes")
         alert.addButton(withTitle: "Cancel")
         switch alert.runModal() {
         case .alertFirstButtonReturn:
-            let logPath = NSHomeDirectory() + "/Library/Logs/StatusRing-update.log"
+            let logPath = self.logPath
             if !FileManager.default.fileExists(atPath: logPath) { FileManager.default.createFile(atPath: logPath, contents: nil) }
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/zsh")
@@ -77,12 +97,21 @@ final class UpdateService: ObservableObject {
             if let handle = FileHandle(forWritingAtPath: logPath) {
                 handle.seekToEndOfFile(); process.standardOutput = handle; process.standardError = handle
             }
-            do { try process.run(); statusText = "Updating…" } catch { statusText = "Update failed: \(error.localizedDescription)" }
+            process.terminationHandler = { [weak self] finished in
+                let status = finished.terminationStatus
+                Task { @MainActor in self?.updateEnded(status: status) }
+            }
+            do { try process.run(); phase = .running; statusText = localized("Updating…") } catch { phase = .failed; statusText = "Update failed: \(error.localizedDescription)" }
         case .alertSecondButtonReturn:
             NSWorkspace.shared.open(release.url)
         default:
             break
         }
+    }
+
+    private func updateEnded(status: Int32) {
+        phase = Self.phase(afterExit: status)
+        if phase == .failed { statusText = localized("Update failed") }
     }
 
     // MARK: - Pure helpers

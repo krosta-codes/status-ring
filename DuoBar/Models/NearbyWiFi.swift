@@ -193,6 +193,9 @@ final class NearbyWiFiController: ObservableObject {
         self.now = now
     }
 
+    /// A scan has run with Wi-Fi on, so an empty list really means "nothing found".
+    var hasCurrentScan: Bool { lastSuccessfulScanDate != nil && isWiFiPoweredOn == true }
+
     var isBusy: Bool {
         switch state {
         case .scanning, .joining: true
@@ -318,7 +321,9 @@ final class NearbyWiFiController: ObservableObject {
                 await Task.detached { passwordStore.forget(ssid: ssid) }.value
             }
             guard generation == requestGeneration else { return false }
-            state = .failure(message: localized("Unable to Join"))
+            state = .failure(message: usesSavedPassword && Self.isPasswordError(error)
+                ? localized("Saved password did not work")
+                : localized("Unable to Join"))
             await performPendingRefreshIfNeeded()
             return false
         }

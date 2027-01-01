@@ -16,11 +16,13 @@ struct AppAudioRow: Identifiable {
     var isPlaying: Bool
     var setting: AppAudioSetting
     var owner: AppAudioOwner
+    /// The saved volume or output is not in effect: no engine could start, or permission is missing.
+    var isNotApplied = false
 
     /// Equality ignores the icon on purpose: the icon belongs to the bundle ID.
     func sameContent(as other: AppAudioRow) -> Bool {
         id == other.id && name == other.name && isPlaying == other.isPlaying
-            && setting == other.setting && owner == other.owner
+            && setting == other.setting && owner == other.owner && isNotApplied == other.isNotApplied
     }
 }
 
@@ -37,6 +39,8 @@ final class AppAudioStore: ObservableObject {
     @Published private(set) var master: String?
     /// True when a master is set and its device exists right now.
     @Published private(set) var masterConnected = false
+    /// "All apps" is set and its device is there, but no engine runs for it.
+    @Published private(set) var masterNotApplied = false
 
     /// The popover sets this; while true a 2 s safety poll refreshes discovery.
     var popoverVisible = false {
@@ -245,6 +249,11 @@ final class AppAudioStore: ObservableObject {
         reconcile()
     }
 
+    /// Undo of `reset`: the whole saved setting in one write.
+    func restore(_ setting: AppAudioSetting, for bundleID: String) {
+        write(setting, for: bundleID)
+    }
+
     /// Single input for the handoff state (T8's TascamHandoffMonitor calls this).
     func updateHandoff(_ state: HandoffState) {
         guard state != handoff else { return }
@@ -340,12 +349,15 @@ final class AppAudioStore: ObservableObject {
             } else {
                 owner = .untouched
             }
+            applyEngine(for: app, owner: owner, setting: setting)
             if app.isPlaying || setting != nil || Self.isRegularApp(pid: app.pid) {
                 rows.append(AppAudioRow(id: app.bundleID, name: app.name, icon: app.icon,
                                         isPlaying: app.isPlaying, setting: setting ?? AppAudioSetting(),
-                                        owner: owner))
+                                        owner: owner,
+                                        isNotApplied: Self.isNotApplied(
+                                            owner: owner, failed: failed[app.bundleID] != nil,
+                                            denied: denied.contains(app.bundleID))))
             }
-            applyEngine(for: app, owner: owner, setting: setting)
         }
 
         // Every other running regular app (Dock icon) is listed too, dimmed, so it can be set before it
@@ -370,7 +382,23 @@ final class AppAudioStore: ObservableObject {
         if !unchanged { apps = rows }
 
         reconcileMaster(defaultUID: defaultUID, debounce: debounceMaster)
+        updateMasterNotApplied()
         syncDeviceListeners()
+    }
+
+    static func isNotApplied(owner: AppAudioOwner, failed: Bool, denied: Bool) -> Bool {
+        guard case .statusRing = owner else { return false }
+        return failed || denied
+    }
+
+    static func isMasterNotApplied(connected: Bool, hasEngine: Bool, failed: Bool) -> Bool {
+        connected && !hasEngine && failed
+    }
+
+    private func updateMasterNotApplied() {
+        let value = Self.isMasterNotApplied(connected: masterConnected, hasEngine: masterEngine != nil,
+                                            failed: masterFailed != nil)
+        if value != masterNotApplied { masterNotApplied = value }
     }
 
     // MARK: Master engine
@@ -494,6 +522,7 @@ final class AppAudioStore: ObservableObject {
         masterFailed = masterSignature
         permission = .suspectedDenied
         retireMaster()
+        updateMasterNotApplied()
         masterLog("master dropped permission")
     }
 
@@ -716,6 +745,7 @@ final class AppAudioStore: ObservableObject {
             }
         }
         for id in deniedNow {
+            if let index = apps.firstIndex(where: { $0.id == id }) { apps[index].isNotApplied = true }
             denied.insert(id)
             permission = .suspectedDenied
             dropEngine(id)

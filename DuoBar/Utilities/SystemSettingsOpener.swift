@@ -9,6 +9,8 @@ enum SystemSettingsOpener {
         case sound
         case bluetooth
         case privacy
+        case locationServices
+        case bluetoothPrivacy
     }
 
     static func pane(for network: NetworkStatus) -> Pane {
@@ -47,6 +49,10 @@ enum SystemSettingsOpener {
             ]
         case .privacy:
             []
+        case .locationServices:
+            ["x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices"]
+        case .bluetoothPrivacy:
+            ["x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth"]
         }
     }
 

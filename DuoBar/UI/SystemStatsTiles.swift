@@ -6,28 +6,33 @@ struct SystemStatTileView: View {
     let stats: SystemStats?
 
     var body: some View {
+        let text = Self.text(for: tile, stats: stats)
         switch tile {
         case .cpu:
-            SquareStatTile(
-                symbol: "cpu",
-                title: localized("CPU"),
-                value: stats?.cpuPercent.map { localized("%d%%", $0) } ?? "–",
-                detail: localized("Load")
-            )
+            SquareStatTile(symbol: "cpu", title: localized("CPU"), value: text.value, detail: text.detail)
         case .memory:
-            SquareStatTile(
-                symbol: "memorychip",
-                title: localized("Memory"),
-                value: stats?.memoryPercent.map { localized("%d%%", $0) } ?? "–",
-                detail: stats.map { localized("%@ used", Self.binaryGigabytes($0.memoryUsedBytes)) } ?? ""
-            )
+            SquareStatTile(symbol: "memorychip", title: localized("Memory"), value: text.value, detail: text.detail)
         case .storage:
-            SquareStatTile(
-                symbol: "internaldrive",
-                title: localized("Storage"),
-                value: stats.map { Self.decimalGigabytes($0.storageAvailableBytes) } ?? "–",
-                detail: localized("Available")
-            )
+            SquareStatTile(symbol: "internaldrive", title: localized("Storage"), value: text.value, detail: text.detail)
+        }
+    }
+
+    /// "…" while loading, "n/a" with "Not available" when the value cannot be read. Never a made-up 0.
+    static func text(for tile: SystemStatTile, stats: SystemStats?) -> (value: String, detail: String) {
+        let loading = "…"
+        let missing = (localized("n/a"), localized("Not available"))
+        switch tile {
+        case .cpu:
+            if stats?.isCPUUnreadable == true { return missing }
+            return (stats?.cpuPercent.map { localized("%d%%", $0) } ?? loading, localized("Load"))
+        case .memory:
+            guard let stats else { return (loading, "") }
+            guard let percent = stats.memoryPercent else { return missing }
+            return (localized("%d%%", percent), localized("%@ used", binaryGigabytes(stats.memoryUsedBytes)))
+        case .storage:
+            guard let stats else { return (loading, localized("Available")) }
+            guard stats.storageTotalBytes > 0 else { return missing }
+            return (decimalGigabytes(stats.storageAvailableBytes), localized("Available"))
         }
     }
 

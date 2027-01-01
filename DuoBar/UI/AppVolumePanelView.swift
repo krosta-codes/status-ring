@@ -6,6 +6,8 @@ struct AppVolumePanelView: View {
     @ObservedObject var store: AppAudioStore
     let onBack: () -> Void
 
+    @State private var resetUndo: AppResetUndo?
+
     private var outputPairs: [(uid: String, name: String)] { store.outputs.map { ($0.uid, $0.name) } }
 
     private func deviceExists(_ uid: String) -> Bool { store.outputs.contains { $0.uid == uid } }
@@ -36,6 +38,9 @@ struct AppVolumePanelView: View {
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    Text(localized("Then quit and reopen Status Ring."))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
                     Button(localized("Allow System Audio Recording")) {
                         store.openPermissionSettings()
                     }
@@ -49,7 +54,8 @@ struct AppVolumePanelView: View {
                 master: store.master,
                 masterConnected: store.masterConnected,
                 outputs: store.outputs.map { ($0.uid, $0.name) },
-                onSelect: { store.setMaster($0) }
+                onSelect: { store.setMaster($0) },
+                isNotApplied: store.masterNotApplied
             )
 
             if store.apps.isEmpty {
@@ -74,12 +80,33 @@ struct AppVolumePanelView: View {
                                 onMute: { store.setMuted($0, for: app.id) },
                                 onVolume: { store.setVolume($0, for: app.id) },
                                 onOutput: { store.setOutput($0, for: app.id) },
-                                onReset: { store.reset(app.id) }
+                                onReset: {
+                                    resetUndo = AppResetUndo.offer(for: app) ?? resetUndo
+                                    store.reset(app.id)
+                                }
                             )
                         }
                     }
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
+            }
+
+            if let undo = resetUndo {
+                HStack(spacing: 8) {
+                    Text(localized("%@ reset", undo.name))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button(localized("Undo")) {
+                        store.restore(undo.setting, for: undo.id)
+                        resetUndo = nil
+                    }
+                    .buttonStyle(.plain)
+                    .fontWeight(.medium)
+                }
+                .font(.system(size: 11))
+                .padding(.horizontal, 4)
             }
 
             Divider()
@@ -100,12 +127,24 @@ struct AppVolumePanelView: View {
     }
 }
 
+/// What a "Reset" threw away, kept while the panel is open.
+struct AppResetUndo: Equatable {
+    let id: String
+    let name: String
+    let setting: AppAudioSetting
+
+    static func offer(for row: AppAudioRow) -> AppResetUndo? {
+        row.setting.isDefault ? nil : AppResetUndo(id: row.id, name: row.name, setting: row.setting)
+    }
+}
+
 /// Section header above the list: one output for every app. Plain values, no CoreAudio.
 struct AllAppsHeaderView: View {
     let master: String?
     let masterConnected: Bool
     let outputs: [(uid: String, name: String)]
     let onSelect: (String?) -> Void
+    var isNotApplied = false
 
     private var menuText: String {
         guard let master, !master.isEmpty else { return localized("Off") }
@@ -113,8 +152,9 @@ struct AllAppsHeaderView: View {
     }
 
     private var menuSuffix: String? {
-        guard let master, !master.isEmpty, !masterConnected else { return nil }
-        return localized("(not connected)")
+        guard let master, !master.isEmpty else { return nil }
+        if !masterConnected { return localized("(not connected)") }
+        return isNotApplied ? localized("(not working)") : nil
     }
 
     var body: some View {
@@ -209,10 +249,19 @@ struct AppVolumeRowView: View {
             icon
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(app.name)
-                    .font(.system(size: 12))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(spacing: 6) {
+                    Text(app.name)
+                        .font(.system(size: 12))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(app.name)
+                    if app.isNotApplied {
+                        Text(localized("Not applied"))
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                    }
+                }
 
                 HStack(spacing: 6) {
                     Button {

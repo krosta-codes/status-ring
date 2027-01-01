@@ -61,7 +61,7 @@ struct NearbyWiFiPanelView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(controller.isBusy || hotspotController.isJoining || controller.isWiFiPoweredOn == false)
+                .disabled(controller.isBusy || hotspotController.isJoining || statusStore.isWiFiKnownOff)
                 .accessibilityLabel(localized("Refresh"))
 
                 if let wifiPowerToggle { wifiPowerToggle }
@@ -70,6 +70,13 @@ struct NearbyWiFiPanelView: View {
             if !split.hotspots.isEmpty || hotspotFailure != nil {
                 sectionHeader(localized("Personal Hotspot"))
                 hotspotRows(split.hotspots)
+            }
+
+            if statusStore.wifiPowerControlError != nil {
+                Text(localized("Unable to change Wi-Fi power"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 4)
             }
 
             sectionHeader(localized("Nearby Networks"))
@@ -118,28 +125,33 @@ struct NearbyWiFiPanelView: View {
 
     @ViewBuilder
     private func content(nearby: [NearbyWiFiNetwork]) -> some View {
-        if controller.isWiFiPoweredOn == false {
+        switch NearbyWiFiContent.resolve(
+            wifiKnownOff: statusStore.isWiFiKnownOff,
+            hasCurrentScan: controller.hasCurrentScan,
+            state: controller.state,
+            isEmpty: controller.networks.isEmpty,
+            authorization: statusStore.wifiSSIDAuthorization
+        ) {
+        case .off:
             message(localized("Wi-Fi is Off"), symbol: "wifi.slash")
-        } else if controller.state == .scanning && controller.networks.isEmpty {
+        case .loading:
             message(localized("Scanning…"), symbol: "wifi")
-        } else if case let .failure(error) = controller.state, controller.networks.isEmpty {
+        case .failure(let error):
             message(error, symbol: "exclamationmark.triangle")
-        } else if controller.networks.isEmpty {
+        case .noLocationAccess:
             VStack(spacing: 8) {
-                if locationAccessIsRestricted {
-                    message(
-                        localized("Location access is needed to show Wi-Fi network names."),
-                        symbol: "location.slash"
-                    )
-                    Button(localized("Open System Settings…")) {
-                        _ = SystemSettingsOpener.open(.privacy)
-                    }
-                    .controlSize(.small)
-                } else {
-                    message(localized("No Networks Found"), symbol: "wifi.slash")
+                message(
+                    localized("Location access is needed to show Wi-Fi network names."),
+                    symbol: "location.slash"
+                )
+                Button(localized("Open System Settings…")) {
+                    _ = SystemSettingsOpener.open(.locationServices)
                 }
+                .controlSize(.small)
             }
-        } else {
+        case .empty:
+            message(localized("No Networks Found"), symbol: "wifi.slash")
+        case .list:
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(nearby) { network in
@@ -230,6 +242,7 @@ struct NearbyWiFiPanelView: View {
                 Text(device.name)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .help(device.name)
 
                 Spacer(minLength: 8)
 
@@ -324,6 +337,7 @@ struct NearbyWiFiPanelView: View {
                 Text(network.ssid)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .help(network.ssid)
 
                 Spacer(minLength: 8)
 
@@ -385,11 +399,6 @@ struct NearbyWiFiPanelView: View {
     private var joinError: String? {
         guard case let .failure(message) = controller.state else { return nil }
         return message
-    }
-
-    private var locationAccessIsRestricted: Bool {
-        let authorization = statusStore.wifiSSIDAuthorization
-        return authorization == .denied || authorization == .restricted
     }
 
     private func accessibilityValue(for network: NearbyWiFiNetwork) -> String {

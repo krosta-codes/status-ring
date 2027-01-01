@@ -53,7 +53,8 @@ struct DuoPersistentRingPresentation: Equatable {
         return DuoPersistentRingPresentation(
             mode: .battery,
             progress: progress,
-            opacity: battery.isAvailable ? 1 : 0.22,
+            // An unreadable level must not look like a full ring.
+            opacity: battery.isAvailable && (battery.percentage != nil || battery.isFullyCharged) ? 1 : 0.22,
             batteryPresentation: BatteryRingPresentation.resolve(
                 battery: battery,
                 colorCodingEnabled: colorCodingEnabled

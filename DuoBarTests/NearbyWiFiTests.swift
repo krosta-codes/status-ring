@@ -253,7 +253,8 @@ final class NearbyWiFiTests: XCTestCase {
                 provider: TestNearbyWiFiProvider(associationError: error), passwordStore: store)
             let result = await controller.joinWithSavedPassword(home)
             XCTAssertEqual(result, .needsPassword)
-            XCTAssertEqual(controller.state, .failure(message: localized("Unable to Join")))
+            // A rejected saved password is named: the app has just given up on it.
+            XCTAssertEqual(controller.state, .failure(message: localized(isForgotten ? "Saved password did not work" : "Unable to Join")))
             XCTAssertEqual(store.saved.isEmpty, isForgotten, "\(error.domain) \(error.code)")
         }
     }

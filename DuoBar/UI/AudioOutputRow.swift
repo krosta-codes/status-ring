@@ -16,7 +16,7 @@ struct AudioDevicePanelView: View {
     var showsListeningMode = false
     var onAirPlay: (() -> Void)?
 
-    @State private var switchFailed = false
+    @State private var failureMessage: String?
     @StateObject private var listening = AirPodsListeningModeService()
 
     static let rowHeight: CGFloat = 34
@@ -81,8 +81,8 @@ struct AudioDevicePanelView: View {
                 .frame(maxHeight: Self.listHeight(rowCount: Self.maxGrowRows), alignment: .top)
             }
 
-            if switchFailed {
-                Text(failureText)
+            if let failureMessage {
+                Text(failureMessage)
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
             }
@@ -139,7 +139,7 @@ struct AudioDevicePanelView: View {
         let isCurrent = listening.currentMode == mode
         return Button {
             guard !isCurrent else { return }
-            switchFailed = !listening.select(mode)
+            failureMessage = listening.select(mode) ? nil : localized("Unable to change Listening Mode")
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: mode.symbol)
@@ -171,7 +171,7 @@ struct AudioDevicePanelView: View {
         let isSelected = device.uid == selectedUID
         return Button {
             guard !isSelected else { return }
-            switchFailed = !onSelect(device.uid)
+            failureMessage = onSelect(device.uid) ? nil : failureText
         } label: {
             HStack(spacing: 10) {
                 ControlIconBadge(isActive: isSelected, size: 26) {
@@ -183,6 +183,7 @@ struct AudioDevicePanelView: View {
                     .font(.system(size: 12))
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .help(device.name)
 
                 Spacer(minLength: 8)
 

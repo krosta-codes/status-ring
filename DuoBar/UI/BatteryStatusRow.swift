@@ -94,7 +94,8 @@ struct BatteryStatusRow: View {
     }
 
     var trailingValue: String? {
-        guard showPercentage, let percentage = battery.percentage else { return nil }
+        guard showPercentage, battery.isAvailable || battery.percentage != nil else { return nil }
+        guard let percentage = battery.percentage else { return localized("n/a") }
         return localized("%d%%", percentage)
     }
 

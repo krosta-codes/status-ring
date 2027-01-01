@@ -67,8 +67,12 @@ struct SettingsView: View {
                         .toggleStyle(.switch)
                     HStack {
                         Button("Check now") { updates.check(manual: true) }
+                        if updates.phase == .failed {
+                            Button(localized("Open Log")) { updates.openLog() }
+                        }
                         if updates.available != nil {
-                            Button("Update") { updates.installUpdate() }
+                            Button("Update…") { updates.installUpdate() }
+                                .disabled(updates.phase == .running)
                         }
                         Text(updates.statusText.isEmpty ? "Version \(updates.currentVersion)" : updates.statusText)
                             .font(.caption)
@@ -80,6 +84,7 @@ struct SettingsView: View {
                     Text(localized("Approval is required in System Settings → General → Login Items."))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    Button(localized("Open Login Items")) { SMAppService.openSystemSettingsLoginItems() }
                 }
 
                 if let errorMessage = launchAtLogin.errorMessage {

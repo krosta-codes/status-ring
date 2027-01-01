@@ -48,7 +48,8 @@ struct DuoStatusView: View {
     }
 
     private var animation: Animation? {
-        animationsEnabled ? AnimationConstants.statusMorph : nil
+        animationsEnabled && !reduceMotion && !statusStore.status.battery.isLowPowerModeEnabled
+            ? AnimationConstants.statusMorph : nil
     }
 
     var body: some View {
@@ -68,7 +69,7 @@ struct DuoStatusView: View {
             status: statusStore.status,
             presentation: priorityController.presentation,
             metrics: metrics,
-            animationsEnabled: animationsEnabled,
+            animationsEnabled: animationsEnabled && !statusStore.status.battery.isLowPowerModeEnabled,
             ringPresentation: resolvedRingPresentation,
             centerStateOverride: centerStateOverride,
             ringTransitionAnimation: adaptiveRingAnimation,

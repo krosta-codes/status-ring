@@ -82,7 +82,7 @@ final class ReorderController<ID: Hashable>: ObservableObject {
         let draggedCenter = pointer - grab + (sizes[id] ?? 0) / 2
         let target = order.filter { $0 != id }.filter { slotCenter($0) < draggedCenter }.count
         if let current = order.firstIndex(of: id), current != target {
-            withAnimation(.spring(duration: 0.3, bounce: 0.12)) {
+            withAnimation(PopoverMotion.unlessReduced(.spring(duration: 0.3, bounce: 0.12))) {
                 order.remove(at: current)
                 order.insert(id, at: target)
             }
@@ -91,7 +91,7 @@ final class ReorderController<ID: Hashable>: ObservableObject {
 
     func dragEnded() {
         guard dragged != nil else { return }
-        withAnimation(.spring(duration: 0.3, bounce: 0.12)) {
+        withAnimation(PopoverMotion.unlessReduced(.spring(duration: 0.3, bounce: 0.12))) {
             dragged = nil
         }
         // Persist once per drag instead of on every swap.
@@ -206,7 +206,7 @@ struct ReorderableStack<ID: Hashable, Content: View>: View {
             )
             .scaleEffect(controller.dragged == id ? 1.03 : 1)
             // Lift and drop animate on their own; inside the transaction below.
-            .animation(.spring(duration: 0.22, bounce: 0.1), value: controller.dragged == id)
+            .animation(PopoverMotion.unlessReduced(.spring(duration: 0.22, bounce: 0.1)), value: controller.dragged == id)
             .zIndex(controller.dragged == id ? 1 : 0)
             // The dragged item follows the pointer; animating its slot change on a
             // swap made it jump away and spring back under the cursor.

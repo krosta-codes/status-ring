@@ -94,6 +94,16 @@ Needs Xcode in `/Applications` (the build itself does not). The script sets `DEV
 | App audio | processed live on this Mac, never recorded or sent |
 | Update check | one request to api.github.com, no data about you |
 
+## What it reports
+
+- A value that cannot be read shows "n/a", never 0. A failed switch, connection or update says so; a Bluetooth request without an answer is named as that.
+- App Volume: a volume or output that is not in effect is marked "Not applied". "Reset" offers Undo while the panel is open.
+- Wi-Fi, Bluetooth, Low Power Mode, output and volume are direct switches as in Control Center: they act at once and the same control reverses them.
+- Motion is off under Reduce Motion and in Low Power Mode.
+- A Personal Hotspot join takes about 20 seconds, shows a spinner and has no Stop button.
+- "Sound Settings…" and the other Settings entries keep the ellipsis of the macOS menus, although they only open a window.
+- The Dock icon is an option you switch on (Settings › General), so it stays while no window is open.
+
 ## Known quirks
 
 - Without Location permission the Wi-Fi name shows as hidden. That's macOS, not us. Promise.

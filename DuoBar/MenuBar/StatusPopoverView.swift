@@ -1,4 +1,5 @@
 import AppKit
+import CoreBluetooth
 import SwiftUI
 
 struct StatusPopoverView: View {
@@ -166,9 +167,13 @@ struct StatusPopoverView: View {
                 Spacer()
 
                 if let release = updates.available {
-                    Button("Update to \(release.tag)") { updates.installUpdate() }
+                    Button(UpdateService.footerTitle(tag: release.tag, phase: updates.phase)) {
+                        updates.phase == .failed ? updates.openLog() : updates.installUpdate()
+                    }
                         .buttonStyle(.plain)
                         .foregroundStyle(Color.accentColor)
+                        .disabled(updates.phase == .running)
+                        .help(updates.phase == .failed ? localized("Open Log") : "")
                     Spacer()
                 }
 
@@ -535,7 +540,14 @@ struct StatusPopoverView: View {
                 onAppear: { statusStore.startBluetoothPanel() },
                 onDisappear: { statusStore.stopBluetoothPanel() },
                 onBack: { showDetail(nil) },
-                onOpenSettings: openBluetoothSettings
+                onOpenSettings: openBluetoothSettings,
+                isAccessDenied: CBCentralManager.authorization == .denied
+                    || CBCentralManager.authorization == .restricted,
+                isLoading: !statusStore.bluetoothDevicesLoaded,
+                onOpenPrivacy: {
+                    _ = SystemSettingsOpener.open(.bluetoothPrivacy)
+                    onClose()
+                }
             )
         }
     }

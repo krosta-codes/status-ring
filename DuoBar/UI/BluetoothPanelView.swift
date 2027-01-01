@@ -14,6 +14,9 @@ struct BluetoothPanelView: View {
     let onDisappear: () -> Void
     let onBack: () -> Void
     let onOpenSettings: () -> Void
+    var isAccessDenied = false
+    var isLoading = false
+    var onOpenPrivacy: () -> Void = {}
 
     static let rowHeight = AudioDevicePanelView.rowHeight
     static let rowSpacing = AudioDevicePanelView.rowSpacing
@@ -43,6 +46,11 @@ struct BluetoothPanelView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 76)
+                if isAccessDenied {
+                    Button(localized("Open System Settings…"), action: onOpenPrivacy)
+                        .controlSize(.small)
+                        .frame(maxWidth: .infinity)
+                }
                 Spacer(minLength: 0)
             } else {
                 ScrollView {
@@ -79,9 +87,10 @@ struct BluetoothPanelView: View {
 
     /// Text shown instead of the list, nil when the list is shown.
     var emptyMessage: String? {
+        if isAccessDenied { return localized("Bluetooth access is not allowed") }
         if !isAvailable { return localized("Unavailable") }
         if !isPoweredOn { return localized("Bluetooth is off") }
-        if devices.isEmpty { return localized("No paired devices") }
+        if devices.isEmpty { return localized(isLoading ? "Loading…" : "No paired devices") }
         return nil
     }
 
@@ -100,6 +109,7 @@ struct BluetoothPanelView: View {
                     .font(.system(size: 12))
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .help(device.name)
 
                 Spacer(minLength: 8)
 
